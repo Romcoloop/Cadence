@@ -472,6 +472,26 @@ class MealDoseEngineTest {
     }
 
     @Test
+    fun theCardGetsTheTypicalRiseOfAFinishedMeal() = runTest {
+        assertNull(engine.state().meals.first { it.type == MealType.Lunch }.rise)
+        engine.start(MealType.Lunch, MealSize.Usual)
+        assertNull(engine.state().meals.first { it.type == MealType.Lunch }.rise)
+
+        app.passMinutes(MealDoseRules.MEAL_MINUTES)
+        app.insulin = 6.0
+        app.iobNow = 1.0
+        engine.afterRun(app.now(), activity = false)
+
+        val record = app.records().single()
+        val rise = assertNotNull(engine.state().meals.first { it.type == MealType.Lunch }.rise)
+        assertEquals(assertNotNull(MealDoseRules.rise(record)), rise.riseMgdl, 1e-9)
+        assertEquals(assertNotNull(record.result?.peakMinutes), rise.minutes)
+        assertEquals(1, rise.meals)
+        // the other meals have none
+        assertNull(engine.state().meals.first { it.type == MealType.Dinner }.rise)
+    }
+
+    @Test
     fun movementInTheTimeOfAMealExcludesIt() = runTest {
         engine.start(MealType.Lunch, MealSize.Usual)
         app.passMinutes(60)

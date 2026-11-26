@@ -246,6 +246,7 @@ class MealDoseViewModel(
             if (suggestion == null && info.learning.usable < MealDoseRules.MEALS_MIN)
                 add(rh.gs(ApsStrings.autoisf_meal_meals_noted, info.learning.usable, MealDoseRules.MEALS_MIN))
             info.last?.let { lastMeal(it) }?.let { add(it) }
+            info.rise?.let { add(typicalRise(it)) }
         }
         return MealRowUi(
             type = info.type,
@@ -271,14 +272,34 @@ class MealDoseViewModel(
         else rh.gs(ApsStrings.autoisf_meal_last_not_used, date, glucose(result.peakMgdl), glucose(result.lowestMgdl), rh.gs(notUsed))
     }
 
+    /** One line about how glucose usually goes up after this meal. */
+    private fun typicalRise(rise: MealRise): String {
+        val minutes = rise.minutes
+        return if (minutes == null) rh.gs(ApsStrings.autoisf_meal_rise, glucose(rise.riseMgdl), rise.meals)
+        else rh.gs(ApsStrings.autoisf_meal_rise_with_time, glucose(rise.riseMgdl), minutes, rise.meals)
+    }
+
     private fun reason(suggestion: MealSuggestion): String {
-        val share = (MealDoseRules.UPFRONT_SHARE * 100).roundToInt()
+        val share = (suggestion.share * 100).roundToInt()
         val need = insulin(suggestion.medianNeed)
+        val rise = suggestion.rise
         return when (suggestion.reason) {
             MealSuggestionReason.LowAfterMeal -> rh.gs(ApsStrings.autoisf_meal_reason_low, glucose(suggestion.lowMgdl), mealDose.dateUtil.dateStringShort(suggestion.lowAt))
             MealSuggestionReason.NeedIsHigher -> rh.gs(ApsStrings.autoisf_meal_reason_higher, suggestion.meals, need, share)
             MealSuggestionReason.NeedIsLower  -> rh.gs(ApsStrings.autoisf_meal_reason_lower, suggestion.meals, need, share)
             MealSuggestionReason.FirstDose    -> rh.gs(ApsStrings.autoisf_meal_reason_first, suggestion.meals, need)
+
+            // The rules give these two reasons only together with the rise. Without it the plain reason is still true.
+            MealSuggestionReason.RiseIsHigh   ->
+                if (rise == null) rh.gs(ApsStrings.autoisf_meal_reason_higher, suggestion.meals, need, share)
+                else rh.gs(
+                    ApsStrings.autoisf_meal_reason_rise_high,
+                    rise.meals, glucose(rise.riseMgdl), rise.minutes ?: 0, glucose(MealDoseRules.RISE_SAFE_LOWEST_MGDL), share, need
+                )
+
+            MealSuggestionReason.RiseIsLow    ->
+                if (rise == null) rh.gs(ApsStrings.autoisf_meal_reason_lower, suggestion.meals, need, share)
+                else rh.gs(ApsStrings.autoisf_meal_reason_rise_low, rise.meals, glucose(rise.riseMgdl), share, need)
         }
     }
 

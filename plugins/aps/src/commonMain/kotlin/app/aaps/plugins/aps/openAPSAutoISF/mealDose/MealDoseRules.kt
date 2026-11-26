@@ -4,6 +4,7 @@ import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
 /** Why a confirmed meal dose is not given at this moment. */
@@ -37,6 +38,12 @@ enum class MealSuggestionReason {
     /** The dose is less than the share of the need it should be. */
     NeedIsHigher,
 
+    /** Glucose went up far and early after the meals with this dose: a larger share can be given. */
+    RiseIsHigh,
+
+    /** Glucose hardly went up after the meals with this dose: a smaller share is enough. */
+    RiseIsLow,
+
     /** No dose is set yet. */
     FirstDose
 }
@@ -56,13 +63,27 @@ data class MealSuggestion(
     /** The lowest glucose of that meal, in mg/dl. 0 for the other reasons. */
     val lowMgdl: Double = 0.0,
     /** The kind of day the dose is for. [MealDay.Every] when days are not kept apart. */
-    val day: MealDay = MealDay.Every
+    val day: MealDay = MealDay.Every,
+    /** The share of the middle need the dose is led to: between [MealDoseRules.SHARE_MIN] and [MealDoseRules.SHARE_MAX]. */
+    val share: Double = MealDoseRules.UPFRONT_SHARE,
+    /** The rise after the meals with the dose of now, when there are enough of them. Null when not. */
+    val rise: MealRise? = null
 )
 
 data class MealLearning(
     /** Meals that can be used for the dose so far, at most [MealDoseRules.MEALS_USED]. */
     val usable: Int,
     val suggestion: MealSuggestion?
+)
+
+/** How glucose usually goes up after a meal: how far, and how long until it is highest. */
+data class MealRise(
+    /** Middle value of the rise from the glucose at the button to the highest glucose, in mg/dl. */
+    val riseMgdl: Double,
+    /** Middle value of the minutes from the button to the highest glucose. Null when no meal has them. */
+    val minutes: Int?,
+    /** Meals the numbers come from. */
+    val meals: Int
 )
 
 /**
@@ -102,8 +123,28 @@ object MealDoseRules {
     /** The longest time without a glucose reading a meal may have and still be used. */
     const val MAX_GLUCOSE_GAP_MINUTES = 30
 
-    /** The part of the insulin need of a usual meal that is given at once. */
+    /** The part of the insulin need of a usual meal that is given at once, before the rise says more. */
     const val UPFRONT_SHARE = 0.6
+
+    /** The rise after the meals moves that part between these two, by [SHARE_STEP] at a time. */
+    const val SHARE_MIN = 0.5
+    const val SHARE_MAX = 0.8
+    const val SHARE_STEP = 0.1
+
+    /** A typical rise above this is high: 3.0 mmol/l. */
+    const val RISE_HIGH_MGDL = 54.0
+
+    /** A typical rise below this is low: 1.0 mmol/l. */
+    const val RISE_LOW_MGDL = 18.0
+
+    /** A high rise raises nothing when one of the meals went below this: 4.4 mmol/l. */
+    const val RISE_SAFE_LOWEST_MGDL = 80.0
+
+    /** A high rise raises the part only when glucose is highest within this time. */
+    const val EARLY_PEAK_MINUTES = 120
+
+    /** With the highest glucose later than this the meal is slow, and the dose does not go up. */
+    const val LATE_PEAK_MINUTES = 150
 
     /** The first suggestion, when no dose is set, is this part of the dose the rule aims at. */
     const val FIRST_DOSE_SHARE = 0.5
@@ -197,12 +238,15 @@ object MealDoseRules {
      */
     fun result(record: MealRecord, end: Long, glucose: List<GlucosePoint>, insulinUnits: Double?, iobEnd: Double?, nextMealStart: Long?): MealResult {
         val points = glucose.filter { it.time in record.start..end && it.mgdl.isFinite() && it.mgdl > 0.0 }.sortedBy { it.time }
-        val peak = points.maxOfOrNull { it.mgdl } ?: 0.0
+        // The first of the highest readings, so a flat top counts from where it starts.
+        val peakPoint = points.maxByOrNull { it.mgdl }
+        val peak = peakPoint?.mgdl ?: 0.0
+        val peakMinutes = peakPoint?.let { ((it.time - record.start) / MINUTE_MS).toInt() }
         val lowest = points.minOfOrNull { it.mgdl } ?: 0.0
         val last = points.lastOrNull()?.mgdl ?: 0.0
         val insulin = insulinUnits?.takeIf { it.isFinite() } ?: 0.0
         if (!complete(points, record.start, end) || insulinUnits == null || iobEnd == null || !insulinUnits.isFinite() || !iobEnd.isFinite())
-            return MealResult(MealExclusion.NoData, 0.0, insulin, peak, lowest, last)
+            return MealResult(MealExclusion.NoData, 0.0, insulin, peak, lowest, last, peakMinutes)
 
         val startBg = if (record.startBgMgdl > 0.0) record.startBgMgdl else points.first().mgdl
         val need = if (record.isfMgdl > 0.0) insulin + record.iobStart - iobEnd + (last - startBg) / record.isfMgdl else Double.NaN
@@ -213,7 +257,7 @@ object MealDoseRules {
             !plausible -> MealExclusion.Implausible
             else -> MealExclusion.None
         }
-        return MealResult(exclusion, if (plausible) need else 0.0, insulin, peak, lowest, last)
+        return MealResult(exclusion, if (plausible) need else 0.0, insulin, peak, lowest, last, peakMinutes)
     }
 
     /** True when the readings cover the time from [start] to [end] with no long gap. */
@@ -233,9 +277,18 @@ object MealDoseRules {
      * of the settings now.
      *
      * 1. A low after one of the newest meals with this dose: lower the dose by [LOWER_STEP].
-     * 2. Else, with at least [MEALS_MIN] usable meals: aim at [UPFRONT_SHARE] of the middle need,
-     *    but never above the smallest need. Go there in steps: up by at most [RAISE_STEP] and only
-     *    after [MEALS_AFTER_CHANGE] usable meals with the dose of now, down by at most [LOWER_STEP].
+     * 2. Else, with at least [MEALS_MIN] usable meals: aim at a share of the middle need, but never
+     *    above the smallest need. Go there in steps: up by at most [RAISE_STEP] and only after
+     *    [MEALS_AFTER_CHANGE] usable meals with the dose of now, down by at most [LOWER_STEP].
+     *
+     * The share is [UPFRONT_SHARE] at first. The rise of glucose after the usable meals with the
+     * dose of now (at least [MEALS_AFTER_CHANGE]) moves it between [SHARE_MIN] and [SHARE_MAX]:
+     * - a high rise ([RISE_HIGH_MGDL]) with the highest glucose within [EARLY_PEAK_MINUTES], and no
+     *   meal below [RISE_SAFE_LOWEST_MGDL]: [SHARE_STEP] more than the dose is now;
+     * - a low rise ([RISE_LOW_MGDL]): [SHARE_STEP] less than the dose is now, and no way up;
+     * - the highest glucose later than [LATE_PEAK_MINUTES]: a slow meal, the dose does not go up;
+     * - anything else: the dose stays where it is between [UPFRONT_SHARE] and [SHARE_MAX], so a
+     *   share the rise has earned is not taken back by the next meal.
      *
      * A meal is usable when it was "usual", its result has no exclusion and glucose did not go low.
      *
@@ -259,7 +312,21 @@ object MealDoseRules {
 
         val needs = usable.mapNotNull { it.result?.needUnits }
         val middle = median(needs)
-        val target = min(UPFRONT_SHARE * middle, needs.min())
+        val smallest = needs.min()
+
+        // The rise after the meals with the dose of now moves the share. With no dose there is nothing to tell yet.
+        val own = withThisDose.filter { usable(it) }.take(MEALS_USED)
+        val rise = if (dose > 0.0 && own.count { rise(it) != null } >= MEALS_AFTER_CHANGE) riseOf(own, MEALS_AFTER_CHANGE) else null
+        val signal = riseSignal(rise, withThisDose.take(MEALS_USED))
+        val shareNow = dose / middle
+        val share = when {
+            dose <= 0.0               -> UPFRONT_SHARE
+            signal == RiseSignal.Low  -> if (shareNow > SHARE_MIN) max(SHARE_MIN, shareNow - SHARE_STEP) else shareNow
+            signal == RiseSignal.Late -> min(shareNow, SHARE_MAX)
+            signal == RiseSignal.High -> min(SHARE_MAX, max(UPFRONT_SHARE, shareNow) + SHARE_STEP)
+            else                      -> min(SHARE_MAX, max(UPFRONT_SHARE, shareNow))
+        }
+        val target = min(share * middle, smallest)
         val reason: MealSuggestionReason
         val raw: Double
         when {
@@ -269,19 +336,85 @@ object MealDoseRules {
             }
 
             target > dose -> {
-                if (withThisDose.count { usable(it) } < MEALS_AFTER_CHANGE) return MealLearning(usable.size, null)
-                reason = MealSuggestionReason.NeedIsHigher
+                if (own.size < MEALS_AFTER_CHANGE) return MealLearning(usable.size, null)
+                reason = if (signal == RiseSignal.High) MealSuggestionReason.RiseIsHigh else MealSuggestionReason.NeedIsHigher
                 raw = min(target, max(dose * (1.0 + RAISE_STEP), dose + DOSE_STEP))
             }
 
             else -> {
-                reason = MealSuggestionReason.NeedIsLower
+                // The smallest need comes first: when it is the limit, the rise is not the reason.
+                reason = if (signal == RiseSignal.Low && share * middle <= smallest) MealSuggestionReason.RiseIsLow else MealSuggestionReason.NeedIsLower
                 raw = max(target, min(dose * (1.0 - LOWER_STEP), dose - DOSE_STEP))
             }
         }
         val suggested = min(MAX_DOSE, max(0.0, roundToStep(raw)))
         if (sameDose(suggested, dose)) return MealLearning(usable.size, null)
-        return MealLearning(usable.size, MealSuggestion(type, dose, suggested, reason, usable.size, middle, day = day))
+        return MealLearning(usable.size, MealSuggestion(type, dose, suggested, reason, usable.size, middle, day = day, share = share, rise = rise))
+    }
+
+    /** What the rise after the meals with the dose of now says about the share given at the start. */
+    private enum class RiseSignal {
+
+        /** Nothing to change: too few meals, no time of the highest glucose, or a rise in between. */
+        None,
+
+        /** Glucose hardly went up: less can be given at the start. */
+        Low,
+
+        /** Glucose was highest late: a slow meal, so the dose does not go up. */
+        Late,
+
+        /** Glucose went up far and early, and never came near low: more can be given at the start. */
+        High
+    }
+
+    /** [rise] is of the usable meals with the dose of now, [newest] are all newest meals with that dose. */
+    private fun riseSignal(rise: MealRise?, newest: List<MealRecord>): RiseSignal {
+        if (rise == null) return RiseSignal.None
+        val minutes = rise.minutes
+        val nearLow = newest.any { record -> record.result?.lowestMgdl?.let { it > 0.0 && it < RISE_SAFE_LOWEST_MGDL } == true }
+        return when {
+            rise.riseMgdl < RISE_LOW_MGDL                                                             -> RiseSignal.Low
+            minutes != null && minutes > LATE_PEAK_MINUTES                                            -> RiseSignal.Late
+            rise.riseMgdl > RISE_HIGH_MGDL && minutes != null && minutes <= EARLY_PEAK_MINUTES && !nearLow -> RiseSignal.High
+            else                                                                                      -> RiseSignal.None
+        }
+    }
+
+    /**
+     * How far glucose went up in the meal [record]: from the glucose at the button to the highest
+     * one, in mg/dl. Null when one of the two is not known.
+     */
+    fun rise(record: MealRecord): Double? {
+        val result = record.result ?: return null
+        if (record.startBgMgdl <= 0.0 || result.peakMgdl <= 0.0) return null
+        return max(0.0, result.peakMgdl - record.startBgMgdl)
+    }
+
+    /**
+     * How glucose usually goes up after the meal [type]: the middle values of the meals the dose is
+     * learned from (usable, the newest [MEALS_USED], of the kind of [day]). Null when none of them
+     * has a rise.
+     *
+     * This is the line the card shows for the meal. The suggestion looks at the meals with the dose
+     * of now only, see [learn].
+     */
+    fun typicalRise(type: MealType, records: List<MealRecord>, day: MealDay = MealDay.Every): MealRise? =
+        riseOf(records.filter { ofDay(it, type, day) && usable(it) }.sortedByDescending { it.start }.take(MEALS_USED))
+
+    /**
+     * The middle rise of [meals] and the middle time to the highest glucose. Null when none of them
+     * has a rise. The time is null when fewer than [timedMeals] of them have one.
+     */
+    private fun riseOf(meals: List<MealRecord>, timedMeals: Int = 1): MealRise? {
+        val withRise = meals.filter { rise(it) != null }
+        if (withRise.isEmpty()) return null
+        val minutes = withRise.mapNotNull { it.result?.peakMinutes }
+        return MealRise(
+            riseMgdl = median(withRise.mapNotNull { rise(it) }),
+            minutes = if (minutes.size < timedMeals) null else median(minutes.map { it.toDouble() }).roundToInt(),
+            meals = withRise.size
+        )
     }
 
     /** True for a meal of [type] that counts for [day]. */

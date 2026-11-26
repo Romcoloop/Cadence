@@ -147,6 +147,19 @@ class MealDoseRulesTest {
     }
 
     @Test
+    fun theResultKeepsTheMinutesToTheHighestGlucose() {
+        // curve(): the highest reading is one hour after the button
+        assertEquals(60, MealDoseRules.result(open, end, curve(), insulinUnits = 6.0, iobEnd = 1.0, nextMealStart = null).peakMinutes)
+        // a flat top counts from where it starts
+        val flat = curve().map { if (it.time >= start + 30 * minute && it.time <= start + 90 * minute) it.copy(mgdl = 200.0) else it }
+        assertEquals(30, MealDoseRules.result(open, end, flat, insulinUnits = 6.0, iobEnd = 1.0, nextMealStart = null).peakMinutes)
+        // a meal that is not used for the dose keeps them too
+        assertEquals(60, MealDoseRules.result(open, end, curve(), insulinUnits = null, iobEnd = 1.0, nextMealStart = null).peakMinutes)
+        // no readings: nothing to tell
+        assertNull(MealDoseRules.result(open, end, emptyList(), insulinUnits = 6.0, iobEnd = 1.0, nextMealStart = null).peakMinutes)
+    }
+
+    @Test
     fun aMealThatEndsBelowItsStartNeededLess() {
         val result = MealDoseRules.result(open, end, curve(last = 70.0), insulinUnits = 6.0, iobEnd = 1.0, nextMealStart = null)
         // 6.0 + 0.5 - 1.0 + (70 - 110) / 40
@@ -268,7 +281,7 @@ class MealDoseRulesTest {
 
     @Test
     fun theDoseGoesDownWhenTheNeedIsLower() {
-        // need 4.0 U: the rule aims at 2.4 U, the dose is 4.0 U. One step down is 20 %.
+        // need 4.0 U and a dose of 4.0 U: above the limit of 80 %, which is 3.2 U. One step down is 20 %.
         val suggestion = assertNotNull(MealDoseRules.learn(MealType.Lunch, 4.0, lunches(5, 4.0, baseDose = 4.0)).suggestion)
         assertEquals(MealSuggestionReason.NeedIsLower, suggestion.reason)
         assertEquals(3.2, suggestion.suggested)
@@ -446,6 +459,216 @@ class MealDoseRulesTest {
         val records = listOf(lunch(1, 6.0, lowest = 62.0).copy(day = MealDay.Off)) + (2..6).map { lunch(it, 3.3).copy(day = MealDay.Work) }
         assertNull(MealDoseRules.learn(MealType.Lunch, 2.0, records, MealDay.Work).suggestion)
         assertEquals(MealSuggestionReason.LowAfterMeal, assertNotNull(MealDoseRules.learn(MealType.Lunch, 2.0, records, MealDay.Off).suggestion).reason)
+    }
+
+    // ---- the typical rise, which is only shown
+
+    /** A usual lunch with glucose [startBg] at the button and [peak] as the highest, [minutes] after the button. */
+    private fun lunchWithRise(daysAgo: Int, startBg: Double, peak: Double, minutes: Int?) =
+        lunch(daysAgo, 6.0).let { it.copy(startBgMgdl = startBg, result = it.result?.copy(peakMgdl = peak, peakMinutes = minutes)) }
+
+    @Test
+    fun theRiseOfAMealIsFromTheButtonToTheHighestGlucose() {
+        // lunch(): 110 at the button, 180 as the highest
+        assertEquals(70.0, MealDoseRules.rise(lunch(1, 6.0)))
+        // glucose only went down
+        assertEquals(0.0, MealDoseRules.rise(lunchWithRise(1, 200.0, 180.0, 0)))
+        // no glucose at the button, and a meal that is still open
+        assertNull(MealDoseRules.rise(lunch(1, 6.0).copy(startBgMgdl = 0.0)))
+        assertNull(MealDoseRules.rise(lunch(1, 6.0).copy(result = null)))
+    }
+
+    @Test
+    fun theTypicalRiseIsTheMiddleOfTheUsableMeals() {
+        val records = listOf(
+            lunchWithRise(1, 100.0, 160.0, 50),
+            lunchWithRise(2, 100.0, 190.0, 70),
+            lunchWithRise(3, 100.0, 220.0, 120)
+        )
+        val rise = assertNotNull(MealDoseRules.typicalRise(MealType.Lunch, records))
+        assertEquals(90.0, rise.riseMgdl, 1e-9)
+        assertEquals(70, rise.minutes)
+        assertEquals(3, rise.meals)
+    }
+
+    @Test
+    fun theTypicalRiseLeavesOutMealsThatAreNotUsedForTheDose() {
+        val records = listOf(
+            lunchWithRise(1, 100.0, 150.0, 40),
+            lunch(2, 6.0, size = MealSize.More).let { it.copy(result = it.result?.copy(peakMgdl = 300.0, peakMinutes = 200)) },
+            lunch(3, 6.0, exclusion = MealExclusion.Activity),
+            lunch(4, 6.0, lowest = 60.0),
+            lunch(5, 6.0, type = MealType.Dinner),
+            lunch(6, 6.0).copy(result = null)
+        )
+        val rise = assertNotNull(MealDoseRules.typicalRise(MealType.Lunch, records))
+        assertEquals(50.0, rise.riseMgdl, 1e-9)
+        assertEquals(40, rise.minutes)
+        assertEquals(1, rise.meals)
+        assertNull(MealDoseRules.typicalRise(MealType.Breakfast, records))
+    }
+
+    @Test
+    fun theTypicalRiseUsesOnlyTheNewestMeals() {
+        // 7 new lunches with a rise of 50, and older ones with a rise of 150
+        val records = (1..7).map { lunchWithRise(it, 100.0, 150.0, 60) } + (8..12).map { lunchWithRise(it, 100.0, 250.0, 180) }
+        val rise = assertNotNull(MealDoseRules.typicalRise(MealType.Lunch, records))
+        assertEquals(50.0, rise.riseMgdl, 1e-9)
+        assertEquals(60, rise.minutes)
+        assertEquals(MealDoseRules.MEALS_USED, rise.meals)
+    }
+
+    @Test
+    fun mealsOfAnOlderBuildHaveARiseButNoMinutes() {
+        val old = (1..3).map { lunchWithRise(it, 100.0, 170.0, null) }
+        val rise = assertNotNull(MealDoseRules.typicalRise(MealType.Lunch, old))
+        assertEquals(70.0, rise.riseMgdl, 1e-9)
+        assertNull(rise.minutes)
+        // the minutes come from the meals that have them
+        val mixed = old + lunchWithRise(4, 100.0, 170.0, 45)
+        assertEquals(45, assertNotNull(MealDoseRules.typicalRise(MealType.Lunch, mixed)).minutes)
+    }
+
+    @Test
+    fun aKindOfDayHasItsOwnTypicalRise() {
+        val records = (1..3).map { lunchWithRise(it, 100.0, 160.0, 60).copy(day = MealDay.Work) } +
+            (4..5).map { lunchWithRise(it, 100.0, 220.0, 90).copy(day = MealDay.Off) }
+        assertEquals(60.0, assertNotNull(MealDoseRules.typicalRise(MealType.Lunch, records, MealDay.Work)).riseMgdl, 1e-9)
+        assertEquals(120.0, assertNotNull(MealDoseRules.typicalRise(MealType.Lunch, records, MealDay.Off)).riseMgdl, 1e-9)
+        assertEquals(5, assertNotNull(MealDoseRules.typicalRise(MealType.Lunch, records)).meals)
+    }
+
+    // ---- the rise moves the share of the need that is given at the start
+
+    /**
+     * The newest usual lunches, all with the dose [dose] and a need of 6.0 U. Glucose went from 100
+     * up by [rise] mg/dl and was highest [minutes] after the button.
+     */
+    private fun lunchesWithRise(dose: Double, rise: Double, minutes: Int?, count: Int = 5) =
+        (1..count).map { daysAgo ->
+            lunch(daysAgo, 6.0, baseDose = dose, lowest = 95.0).let {
+                it.copy(startBgMgdl = 100.0, result = it.result?.copy(peakMgdl = 100.0 + rise, peakMinutes = minutes))
+            }
+        }
+
+    @Test
+    fun aHighAndEarlyRiseLetsTheDoseGoAboveTheFirstShare() {
+        // 3.6 U is 60 % of 6.0 U. Glucose went up by 72 mg/dl (4 mmol/l) and was highest after one hour.
+        val suggestion = assertNotNull(MealDoseRules.learn(MealType.Lunch, 3.6, lunchesWithRise(3.6, 72.0, 60)).suggestion)
+        assertEquals(MealSuggestionReason.RiseIsHigh, suggestion.reason)
+        assertEquals(0.7, suggestion.share, 1e-9)
+        // towards 4.2 U; one step of 10 % is 3.96 U
+        assertEquals(3.95, suggestion.suggested)
+        val rise = assertNotNull(suggestion.rise)
+        assertEquals(72.0, rise.riseMgdl, 1e-9)
+        assertEquals(60, rise.minutes)
+        assertEquals(5, rise.meals)
+    }
+
+    @Test
+    fun theShareGoesUpStepByStepAndStopsAtItsLimit() {
+        // at 70 % the next aim is 80 %, which is 4.8 U; one step from 4.2 U is 4.62 U
+        val second = assertNotNull(MealDoseRules.learn(MealType.Lunch, 4.2, lunchesWithRise(4.2, 72.0, 60)).suggestion)
+        assertEquals(0.8, second.share, 1e-9)
+        assertEquals(4.6, second.suggested)
+        // at 80 % a high rise changes nothing more
+        assertNull(MealDoseRules.learn(MealType.Lunch, 4.8, lunchesWithRise(4.8, 72.0, 60)).suggestion)
+    }
+
+    @Test
+    fun aHighRiseDoesNotRaiseWhenItIsNotSafeOrNotClear() {
+        // one of the meals went down to 75 mg/dl: still usable, but too near to low for more insulin
+        val nearLow = lunchesWithRise(3.6, 72.0, 60).mapIndexed { i, m -> if (i == 2) m.copy(result = m.result?.copy(lowestMgdl = 75.0)) else m }
+        assertNull(MealDoseRules.learn(MealType.Lunch, 3.6, nearLow).suggestion)
+        // meals of an older build have no time of the highest glucose
+        assertNull(MealDoseRules.learn(MealType.Lunch, 3.6, lunchesWithRise(3.6, 72.0, null)).suggestion)
+        // highest between the early and the late limit
+        assertNull(MealDoseRules.learn(MealType.Lunch, 3.6, lunchesWithRise(3.6, 72.0, 135)).suggestion)
+        // a rise that is not high
+        assertNull(MealDoseRules.learn(MealType.Lunch, 3.6, lunchesWithRise(3.6, 40.0, 60)).suggestion)
+    }
+
+    @Test
+    fun theRiseCountsOnlyWithEnoughMealsWithTheDoseOfNow() {
+        // two meals with 3.6 U, the older ones with 3.3 U: too few to tell
+        val records = lunchesWithRise(3.6, 72.0, 60, count = 2) + (3..6).map { lunch(it, 6.0, baseDose = 3.3) }
+        assertNull(MealDoseRules.learn(MealType.Lunch, 3.6, records).suggestion)
+    }
+
+    @Test
+    fun aShareTheRiseHasEarnedIsNotTakenBack() {
+        // the dose was raised to 3.95 U a moment ago: no meal with it yet
+        assertNull(MealDoseRules.learn(MealType.Lunch, 3.95, lunchesWithRise(3.6, 72.0, 60)).suggestion)
+        // and it stays with meals whose rise is in between
+        assertNull(MealDoseRules.learn(MealType.Lunch, 4.2, lunchesWithRise(4.2, 40.0, 60)).suggestion)
+        // above the limit of 80 % it comes down to it: 5.4 U is 90 % of 6.0 U
+        val above = assertNotNull(MealDoseRules.learn(MealType.Lunch, 5.4, lunchesWithRise(5.4, 40.0, 60)).suggestion)
+        assertEquals(MealSuggestionReason.NeedIsLower, above.reason)
+        assertEquals(0.8, above.share, 1e-9)
+        assertEquals(4.8, above.suggested)
+    }
+
+    @Test
+    fun aSlowMealDoesNotRaiseTheDose() {
+        // highest after 3 hours. Without that the dose would go up from 2.0 U towards 3.6 U.
+        assertNull(MealDoseRules.learn(MealType.Lunch, 2.0, lunchesWithRise(2.0, 72.0, 180)).suggestion)
+        assertEquals(2.2, assertNotNull(MealDoseRules.learn(MealType.Lunch, 2.0, lunchesWithRise(2.0, 72.0, 135)).suggestion).suggested)
+        // a dose above the limit still comes down
+        assertEquals(4.8, assertNotNull(MealDoseRules.learn(MealType.Lunch, 5.4, lunchesWithRise(5.4, 72.0, 180)).suggestion).suggested)
+    }
+
+    @Test
+    fun aLowRiseTakesTheShareDownAndNeverUp() {
+        // glucose went up by 10 mg/dl only. 3.6 U is 60 % of the need: towards 50 %, which is 3.0 U.
+        val suggestion = assertNotNull(MealDoseRules.learn(MealType.Lunch, 3.6, lunchesWithRise(3.6, 10.0, 30)).suggestion)
+        assertEquals(MealSuggestionReason.RiseIsLow, suggestion.reason)
+        assertEquals(0.5, suggestion.share, 1e-9)
+        assertEquals(3.0, suggestion.suggested)
+        // at 50 % it stays
+        assertNull(MealDoseRules.learn(MealType.Lunch, 3.0, lunchesWithRise(3.0, 10.0, 30)).suggestion)
+        // and a dose below that does not go up while glucose hardly rises
+        assertNull(MealDoseRules.learn(MealType.Lunch, 2.0, lunchesWithRise(2.0, 10.0, 30)).suggestion)
+        // a low rise with the highest glucose late is still a low rise
+        assertEquals(MealSuggestionReason.RiseIsLow, assertNotNull(MealDoseRules.learn(MealType.Lunch, 3.6, lunchesWithRise(3.6, 10.0, 200)).suggestion).reason)
+    }
+
+    @Test
+    fun theSmallestNeedAndALowComeBeforeTheRise() {
+        // a high rise would allow 4.2 U, but one of the meals needed only 3.8 U
+        val oneSmall = lunchesWithRise(3.6, 72.0, 60).mapIndexed { i, m -> if (i == 4) m.copy(result = m.result?.copy(needUnits = 3.8)) else m }
+        val capped = assertNotNull(MealDoseRules.learn(MealType.Lunch, 3.6, oneSmall).suggestion)
+        assertEquals(MealSuggestionReason.RiseIsHigh, capped.reason)
+        assertEquals(3.8, capped.suggested)
+        // a low after the newest meal lowers the dose, whatever the rise says
+        val low = lunchesWithRise(3.6, 72.0, 60).mapIndexed { i, m -> if (i == 0) m.copy(result = m.result?.copy(lowestMgdl = 62.0)) else m }
+        assertEquals(MealSuggestionReason.LowAfterMeal, assertNotNull(MealDoseRules.learn(MealType.Lunch, 3.6, low).suggestion).reason)
+    }
+
+    @Test
+    fun theFirstDoseDoesNotLookAtTheRise() {
+        // meals that were only noted, with a high and early rise
+        val suggestion = assertNotNull(MealDoseRules.learn(MealType.Lunch, 0.0, lunchesWithRise(0.0, 72.0, 60)).suggestion)
+        assertEquals(MealSuggestionReason.FirstDose, suggestion.reason)
+        assertEquals(1.8, suggestion.suggested)
+        assertNull(suggestion.rise)
+    }
+
+    @Test
+    fun theLimitsOfTheRiseRule() {
+        // the numbers the manual gives: 3.0, 1.0 and 4.4 mmol/l, 2 and 2.5 hours, 50 to 80 %
+        assertEquals(54.0, MealDoseRules.RISE_HIGH_MGDL)
+        assertEquals(18.0, MealDoseRules.RISE_LOW_MGDL)
+        assertEquals(80.0, MealDoseRules.RISE_SAFE_LOWEST_MGDL)
+        assertEquals(120, MealDoseRules.EARLY_PEAK_MINUTES)
+        assertEquals(150, MealDoseRules.LATE_PEAK_MINUTES)
+        assertEquals(0.5, MealDoseRules.SHARE_MIN)
+        assertEquals(0.8, MealDoseRules.SHARE_MAX)
+        // just at a limit nothing happens: the rise must be above 54 and the time not above 120
+        assertNull(MealDoseRules.learn(MealType.Lunch, 3.6, lunchesWithRise(3.6, 54.0, 60)).suggestion)
+        assertNotNull(MealDoseRules.learn(MealType.Lunch, 3.6, lunchesWithRise(3.6, 55.0, 120)).suggestion)
+        assertNull(MealDoseRules.learn(MealType.Lunch, 3.6, lunchesWithRise(3.6, 55.0, 121)).suggestion)
+        assertNotNull(MealDoseRules.learn(MealType.Lunch, 2.0, lunchesWithRise(2.0, 55.0, 150)).suggestion)
+        assertNull(MealDoseRules.learn(MealType.Lunch, 2.0, lunchesWithRise(2.0, 55.0, 151)).suggestion)
     }
 
     // ---- small helpers

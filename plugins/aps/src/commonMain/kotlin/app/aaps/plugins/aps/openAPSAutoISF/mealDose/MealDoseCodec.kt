@@ -21,7 +21,10 @@ object MealDoseCodec {
     private const val OPEN = "O"
     private const val DONE = "D"
 
-    /** Fields of a meal that is still open, and of one that has its result. */
+    /**
+     * Fields of a meal that is still open, and of one that has its result. A result can have one
+     * more field after these: the minutes to the highest glucose.
+     */
     private const val OPEN_FIELDS = 12
     private const val DONE_FIELDS = 18
 
@@ -59,17 +62,22 @@ object MealDoseCodec {
         )
         val result = r.result
         if (result == null) fields.add(OPEN)
-        else fields.addAll(
-            listOf(
-                DONE,
-                result.exclusion.code.toString(),
-                number(result.needUnits),
-                number(result.insulinUnits),
-                number(result.peakMgdl),
-                number(result.lowestMgdl),
-                number(result.endMgdl)
+        else {
+            fields.addAll(
+                listOf(
+                    DONE,
+                    result.exclusion.code.toString(),
+                    number(result.needUnits),
+                    number(result.insulinUnits),
+                    number(result.peakMgdl),
+                    number(result.lowestMgdl),
+                    number(result.endMgdl)
+                )
             )
-        )
+            // One more field at the end, only when it is known. A build from before it reads the
+            // fields it knows and leaves this one alone, so the version stays the same.
+            result.peakMinutes?.let { fields.add(it.toString()) }
+        }
         return fields.joinToString(FIELD.toString())
     }
 
@@ -89,7 +97,8 @@ object MealDoseCodec {
                     insulinUnits = f[14].toDoubleOrNull() ?: return null,
                     peakMgdl = f[15].toDoubleOrNull() ?: return null,
                     lowestMgdl = f[16].toDoubleOrNull() ?: return null,
-                    endMgdl = f[17].toDoubleOrNull() ?: return null
+                    endMgdl = f[17].toDoubleOrNull() ?: return null,
+                    peakMinutes = f.getOrNull(DONE_FIELDS)?.toIntOrNull()?.takeIf { it >= 0 }
                 )
             }
 

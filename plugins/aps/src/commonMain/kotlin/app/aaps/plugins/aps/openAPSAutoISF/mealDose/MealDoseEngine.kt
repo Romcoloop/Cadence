@@ -69,7 +69,12 @@ data class MealDoseInfo(
     /** The dose before the last "Apply", when it can be put back. */
     val undoTo: Double?,
     /** The newest meal of this type that has its result. */
-    val last: MealRecord?
+    val last: MealRecord?,
+    /**
+     * How glucose usually goes up after this meal, for the line on the card. Null when no usable
+     * meal has it. A suggestion carries its own, of the meals with the dose of now.
+     */
+    val rise: MealRise? = null
 )
 
 /** All the card shows. */
@@ -182,7 +187,8 @@ class MealDoseEngine(private val ports: MealDosePorts) {
                     dose = dose,
                     learning = MealDoseRules.learn(type, dose, records, day),
                     undoTo = previous[slot]?.takeIf { !MealDoseRules.sameDose(it, dose) },
-                    last = records.filter { MealDoseRules.ofDay(it, type, day) && it.result != null }.maxByOrNull { it.start }
+                    last = records.filter { MealDoseRules.ofDay(it, type, day) && it.result != null }.maxByOrNull { it.start },
+                    rise = MealDoseRules.typicalRise(type, records, day)
                 )
             },
             mealNow = ports.mealOfTheClock(now),

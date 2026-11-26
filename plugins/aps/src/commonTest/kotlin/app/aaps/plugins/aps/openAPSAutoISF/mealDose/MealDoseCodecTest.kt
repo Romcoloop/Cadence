@@ -49,6 +49,26 @@ class MealDoseCodecTest {
     }
 
     @Test
+    fun theMinutesToTheHighestGlucoseComeBack() {
+        val withMinutes = done.copy(result = done.result?.copy(peakMinutes = 75))
+        val atOnce = done.copy(start = done.start + 1, result = done.result?.copy(peakMinutes = 0))
+        val text = MealDoseCodec.encodeRecords(listOf(withMinutes, atOnce, done))
+        assertEquals(listOf(withMinutes, atOnce, done), MealDoseCodec.decodeRecords(text))
+        // they are one more field at the end, and a meal without them is stored as before
+        assertTrue(text.split("\n")[1].endsWith(";132.000;75"))
+        assertTrue(text.split("\n")[3].endsWith(";132.000"))
+    }
+
+    @Test
+    fun minutesThatCannotBeReadAreNotKnown() {
+        val line = "1794900000000;D;U;-;2.200;2.850;1795000060000;111.600;43.200;-0.350;0;D;N;6.125;5.400;201.000;64.000;132.000"
+        assertEquals(listOf(done), MealDoseCodec.decodeRecords("2\n$line"))
+        assertEquals(listOf(done), MealDoseCodec.decodeRecords("2\n$line;x"))
+        assertEquals(listOf(done), MealDoseCodec.decodeRecords("2\n$line;-5"))
+        assertEquals(listOf(done), MealDoseCodec.decodeRecords("2\n$line;"))
+    }
+
+    @Test
     fun mealsOfABuildBeforeTheKindsOfDayAreStillRead() {
         val version1 = "1\n" +
             "1795000000000;L;M;2.200;2.850;1795000060000;111.600;43.200;-0.350;1;O\n" +

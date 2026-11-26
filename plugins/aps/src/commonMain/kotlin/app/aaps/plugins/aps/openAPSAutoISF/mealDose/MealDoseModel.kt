@@ -109,7 +109,9 @@ data class MealResult(
     val insulinUnits: Double,
     val peakMgdl: Double,
     val lowestMgdl: Double,
-    val endMgdl: Double
+    val endMgdl: Double,
+    /** Minutes from the button to the highest glucose. Null when not known: a meal stored by an older build. */
+    val peakMinutes: Int? = null
 )
 
 /** One meal the user started with the "Eating" button. */
