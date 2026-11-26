@@ -17,10 +17,13 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-/** One meal on the card: its dose, what is known about it, and a suggestion if there is one. */
+/** One dose on the card: what is known about it, and a suggestion if there is one. */
 @Immutable
 data class MealRowUi(
     val type: MealType,
+    /** [MealDay.Every] when days are not kept apart for this meal. */
+    val day: MealDay,
+    /** The meal, with its kind of day when days are kept apart: "Lunch, Day off". */
     val title: String,
     /** The dose with its unit, or "no dose". */
     val dose: String,
@@ -37,9 +40,10 @@ data class MealRowUi(
 /** What the open confirmation is about. */
 sealed interface MealConfirm {
 
-    data class Eat(val type: MealType, val size: MealSize) : MealConfirm
+    /** [day] is the kind of day the confirmation showed, null when days are not kept apart for this meal. */
+    data class Eat(val type: MealType, val size: MealSize, val day: MealDay?) : MealConfirm
     data class Apply(val suggestion: MealSuggestion) : MealConfirm
-    data class Undo(val type: MealType) : MealConfirm
+    data class Undo(val type: MealType, val day: MealDay) : MealConfirm
 }
 
 @Immutable
@@ -48,7 +52,11 @@ data class MealDoseUiState(
     val enabled: Boolean = false,
     val type: MealType = MealType.Lunch,
     val size: MealSize = MealSize.Usual,
-    /** What "Eating" would give for the chosen meal and size. */
+    /** True when the chosen meal has a dose for work days and one for days off. Then the card asks for the day. */
+    val showDays: Boolean = false,
+    /** The kind of day for the chosen meal. [MealDay.Every] while [showDays] is false. */
+    val day: MealDay = MealDay.Every,
+    /** What "Eating" would give for the chosen meal, day and size. */
     val doseLine: String = "",
     /** Set while a confirmed dose waits. Then the card shows this text and a cancel button. */
     val waiting: String? = null,
@@ -75,6 +83,9 @@ class MealDoseViewModel(
     /** True after the user picked a meal: the clock does not change the choice any more. */
     private var typePicked = false
 
+    /** The kind of day the user picked for the next meal. Null: take what the phone found out. */
+    private var pickedDay: MealDay? = null
+
     init {
         // A loop run may have given a waiting dose or closed a meal.
         rxBus.toFlow(EventOpenAPSUpdateGui::class)
@@ -85,19 +96,25 @@ class MealDoseViewModel(
 
     fun onType(type: MealType) {
         typePicked = true
-        _uiState.update { it.copy(type = type, doseLine = doseLine(type, it.size), message = null) }
+        _uiState.update { choice(it, type, it.size).copy(message = null) }
     }
 
     fun onSize(size: MealSize) {
-        _uiState.update { it.copy(size = size, doseLine = doseLine(it.type, size), message = null) }
+        _uiState.update { choice(it, it.type, size).copy(message = null) }
+    }
+
+    /** The user says what kind of day it is. This comes before what the phone found out, for the next meal only. */
+    fun onDay(day: MealDay) {
+        pickedDay = day
+        _uiState.update { choice(it, it.type, it.size).copy(message = null) }
     }
 
     /** Works out what the button would do and asks the user. Nothing is given here. */
     fun onEatingClick() = act {
         val type = _uiState.value.type
         val size = _uiState.value.size
-        val preview = mealDose.preview(type, size)
-        val meal = rh.gs(type.title())
+        val preview = mealDose.preview(type, size, _uiState.value.day.takeIf { _uiState.value.showDays })
+        val meal = mealName(type, preview.day)
         val refusal = preview.refusal
         if (refusal != null) {
             _uiState.update { it.copy(message = refusalText(refusal, preview.minutesSinceLastMeal)) }
@@ -117,7 +134,9 @@ class MealDoseViewModel(
 
             else                 -> rh.gs(ApsStrings.autoisf_meal_confirm_wait, rh.gs(holdSentence), insulin(preview.units), meal, MealDoseRules.WAIT_MINUTES)
         }
-        _uiState.update { it.copy(confirm = MealConfirm.Eat(type, size), confirmText = text, message = null) }
+        // The day the confirmation names is the day the meal is started with.
+        val day = preview.day.takeIf { it != MealDay.Every }
+        _uiState.update { it.copy(confirm = MealConfirm.Eat(type, size, day), confirmText = text, message = null) }
     }
 
     fun onCancelWaiting() = act {
@@ -134,9 +153,9 @@ class MealDoseViewModel(
 
     fun onUndoClick(row: MealRowUi) {
         val undoTo = row.undoTo ?: return
-        val now = state.meals.firstOrNull { it.type == row.type }?.dose ?: return
+        val now = state.meals.firstOrNull { it.type == row.type && it.day == row.day }?.dose ?: return
         val text = rh.gs(ApsStrings.autoisf_meal_apply_confirm, row.title, doseText(now), doseText(undoTo))
-        _uiState.update { it.copy(confirm = MealConfirm.Undo(row.type), confirmText = text) }
+        _uiState.update { it.copy(confirm = MealConfirm.Undo(row.type, row.day), confirmText = text) }
     }
 
     fun onDismiss() {
@@ -150,9 +169,15 @@ class MealDoseViewModel(
         _uiState.update { it.copy(confirm = null) }
         act {
             val message = when (confirm) {
-                is MealConfirm.Eat   -> startText(mealDose.start(confirm.type, confirm.size), confirm.type)
+                is MealConfirm.Eat   -> {
+                    val result = mealDose.start(confirm.type, confirm.size, confirm.day)
+                    // The pick was for this meal. The next one starts from what the phone finds out.
+                    if (result !is MealStart.Refused && result !is MealStart.Failed) pickedDay = null
+                    startText(result, confirm.type)
+                }
+
                 is MealConfirm.Apply -> savedText(mealDose.apply(confirm.suggestion))
-                is MealConfirm.Undo  -> savedText(mealDose.undo(confirm.type))
+                is MealConfirm.Undo  -> savedText(mealDose.undo(confirm.type, confirm.day))
             }
             reload()
             _uiState.update { it.copy(message = message) }
@@ -190,7 +215,6 @@ class MealDoseViewModel(
         }
         state = loaded
         _uiState.update { ui ->
-            val type = if (typePicked) ui.type else loaded.mealNow
             val waiting = loaded.waiting?.let {
                 rh.gs(
                     ApsStrings.autoisf_meal_waiting,
@@ -200,15 +224,20 @@ class MealDoseViewModel(
                     loaded.waitingHold.sentence()?.let { sentence -> rh.gs(sentence) } ?: ""
                 )
             }
-            ui.copy(
+            choice(ui, if (typePicked) ui.type else loaded.mealNow, ui.size).copy(
                 enabled = loaded.enabled,
-                type = type,
-                doseLine = doseLine(type, ui.size),
                 waiting = waiting,
                 rows = loaded.meals.map { row(it) },
                 message = loaded.failure?.let { rh.gs(ApsStrings.autoisf_meal_failed, it) } ?: ui.message
             )
         }
+    }
+
+    /** The meal, size and kind of day the card shows as chosen, with the dose "Eating" would give for them. */
+    private fun choice(ui: MealDoseUiState, type: MealType, size: MealSize): MealDoseUiState {
+        val showDays = state.splitDays && type.splitsDays
+        val day = if (showDays) pickedDay ?: state.dayNow else MealDay.Every
+        return ui.copy(type = type, size = size, showDays = showDays, day = day, doseLine = doseLine(type, size, day))
     }
 
     private fun row(info: MealDoseInfo): MealRowUi {
@@ -220,7 +249,8 @@ class MealDoseViewModel(
         }
         return MealRowUi(
             type = info.type,
-            title = rh.gs(info.type.title()),
+            day = info.day,
+            title = mealName(info.type, info.day),
             dose = doseText(info.dose),
             notes = notes,
             suggestion = suggestion,
@@ -277,12 +307,19 @@ class MealDoseViewModel(
         MealRefusal.TooSoon   -> rh.gs(ApsStrings.autoisf_meal_refused_too_soon, minutesSinceLastMeal, MealDoseRules.MINUTES_BETWEEN_MEALS)
     }
 
-    private fun doseLine(type: MealType, size: MealSize): String {
-        val dose = state.meals.firstOrNull { it.type == type }?.dose ?: 0.0
+    private fun doseLine(type: MealType, size: MealSize, day: MealDay): String {
+        val dose = state.meals.firstOrNull { it.type == type && it.day == day }?.dose ?: 0.0
         val units = MealDoseRules.units(dose, size, state.maxBolus)
-        val meal = rh.gs(type.title())
+        val meal = mealName(type, day)
         return if (units > 0.0) rh.gs(ApsStrings.autoisf_meal_dose_line, meal, rh.gs(size.title()), insulin(units))
         else rh.gs(ApsStrings.autoisf_meal_no_dose_line, meal)
+    }
+
+    /** The meal as the user reads it, with its kind of day when days are kept apart: "Lunch, Day off". */
+    private fun mealName(type: MealType, day: MealDay): String {
+        val meal = rh.gs(type.title())
+        val dayTitle = day.title() ?: return meal
+        return rh.gs(ApsStrings.autoisf_meal_with_day, meal, rh.gs(dayTitle))
     }
 
     private fun doseText(units: Double): String = if (units > 0.0) insulin(units) else rh.gs(ApsStrings.autoisf_meal_no_dose)

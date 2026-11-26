@@ -1022,7 +1022,10 @@ open class OpenAPSAutoISFPlugin(
                     BooleanKey.ApsAutoIsfMealDose,
                     DoubleKey.ApsAutoIsfMealDoseBreakfast,
                     DoubleKey.ApsAutoIsfMealDoseLunch,
-                    DoubleKey.ApsAutoIsfMealDoseDinner
+                    DoubleKey.ApsAutoIsfMealDoseDinner,
+                    BooleanKey.ApsAutoIsfMealDoseDays,
+                    DoubleKey.ApsAutoIsfMealDoseLunchOff,
+                    DoubleKey.ApsAutoIsfMealDoseDinnerOff
                 )
             ),
             PreferenceSubScreenDef(

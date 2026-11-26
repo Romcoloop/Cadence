@@ -388,6 +388,66 @@ class MealDoseRulesTest {
         assertNull(MealDoseRules.learn(MealType.Lunch, MealDoseRules.MAX_DOSE, lunches(5, 40.0, baseDose = MealDoseRules.MAX_DOSE)).suggestion)
     }
 
+    // ---- work days and days off
+
+    private val morning = 100 * day
+    private val noon = morning + 12 * hour
+
+    @Test
+    fun aDayIsAWorkDayFromTheMomentThePhoneSaysSoUntilMidnight() {
+        assertEquals(MealDay.Work, MealDoseRules.day(MealType.Lunch, true, workDayAt = noon - 4 * hour, startOfDay = morning, now = noon))
+        assertEquals(MealDay.Work, MealDoseRules.day(MealType.Dinner, true, workDayAt = noon - 4 * hour, startOfDay = morning, now = morning + 23 * hour))
+        assertEquals(MealDay.Work, MealDoseRules.day(MealType.Lunch, true, workDayAt = noon, startOfDay = morning, now = noon))
+        assertEquals(MealDay.Work, MealDoseRules.day(MealType.Lunch, true, workDayAt = morning, startOfDay = morning, now = noon))
+    }
+
+    @Test
+    fun withoutAWorkDayTodayItIsADayOff() {
+        assertEquals(MealDay.Off, MealDoseRules.day(MealType.Lunch, true, workDayAt = 0L, startOfDay = morning, now = noon))
+        // yesterday
+        assertEquals(MealDay.Off, MealDoseRules.day(MealType.Lunch, true, workDayAt = morning - 1, startOfDay = morning, now = noon))
+        // from a clock that ran ahead
+        assertEquals(MealDay.Off, MealDoseRules.day(MealType.Lunch, true, workDayAt = noon + 1, startOfDay = morning, now = noon))
+    }
+
+    @Test
+    fun breakfastAndASwitchedOffSplitHaveNoKindOfDay() {
+        assertEquals(MealDay.Every, MealDoseRules.day(MealType.Breakfast, true, workDayAt = noon, startOfDay = morning, now = noon))
+        assertEquals(MealDay.Every, MealDoseRules.day(MealType.Lunch, false, workDayAt = noon, startOfDay = morning, now = noon))
+    }
+
+    @Test
+    fun everyMealAndDayHasItsDose() {
+        assertEquals(DoseSlot.Breakfast, DoseSlot.of(MealType.Breakfast, MealDay.Every))
+        // breakfast is never split
+        assertEquals(DoseSlot.Breakfast, DoseSlot.of(MealType.Breakfast, MealDay.Off))
+        assertEquals(DoseSlot.Lunch, DoseSlot.of(MealType.Lunch, MealDay.Every))
+        assertEquals(DoseSlot.Lunch, DoseSlot.of(MealType.Lunch, MealDay.Work))
+        assertEquals(DoseSlot.LunchOff, DoseSlot.of(MealType.Lunch, MealDay.Off))
+        assertEquals(DoseSlot.Dinner, DoseSlot.of(MealType.Dinner, MealDay.Work))
+        assertEquals(DoseSlot.DinnerOff, DoseSlot.of(MealType.Dinner, MealDay.Off))
+    }
+
+    @Test
+    fun aKindOfDayLearnsOnlyFromItsOwnMeals() {
+        val work = lunches(5, 6.0).map { it.copy(day = MealDay.Work) }
+        val off = (6..8).map { lunch(it, 2.0).copy(day = MealDay.Off) }
+        val records = work + off
+        assertEquals(5, MealDoseRules.learn(MealType.Lunch, 2.0, records, MealDay.Work).usable)
+        assertEquals(MealDay.Work, assertNotNull(MealDoseRules.learn(MealType.Lunch, 2.0, records, MealDay.Work).suggestion).day)
+        assertEquals(3, MealDoseRules.learn(MealType.Lunch, 2.0, records, MealDay.Off).usable)
+        assertNull(MealDoseRules.learn(MealType.Lunch, 2.0, records, MealDay.Off).suggestion)
+        // with days not kept apart all lunches count
+        assertEquals(MealDoseRules.MEALS_USED, MealDoseRules.learn(MealType.Lunch, 2.0, records).usable)
+    }
+
+    @Test
+    fun aLowOnADayOffDoesNotLowerTheWorkDayDose() {
+        val records = listOf(lunch(1, 6.0, lowest = 62.0).copy(day = MealDay.Off)) + (2..6).map { lunch(it, 3.3).copy(day = MealDay.Work) }
+        assertNull(MealDoseRules.learn(MealType.Lunch, 2.0, records, MealDay.Work).suggestion)
+        assertEquals(MealSuggestionReason.LowAfterMeal, assertNotNull(MealDoseRules.learn(MealType.Lunch, 2.0, records, MealDay.Off).suggestion).reason)
+    }
+
     // ---- small helpers
 
     @Test

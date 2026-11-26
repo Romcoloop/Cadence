@@ -71,6 +71,7 @@ class OpenAPSComposeContent(
                             state = mealState.value,
                             onType = mealViewModel::onType,
                             onSize = mealViewModel::onSize,
+                            onDay = mealViewModel::onDay,
                             onEating = mealViewModel::onEatingClick,
                             onCancelWaiting = mealViewModel::onCancelWaiting,
                             onApplyClick = mealViewModel::onApplyClick,

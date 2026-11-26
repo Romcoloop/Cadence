@@ -34,6 +34,7 @@ fun MealDoseCard(
     state: MealDoseUiState,
     onType: (MealType) -> Unit,
     onSize: (MealSize) -> Unit,
+    onDay: (MealDay) -> Unit,
     onEating: () -> Unit,
     onCancelWaiting: () -> Unit,
     onApplyClick: (MealRowUi) -> Unit,
@@ -93,6 +94,13 @@ fun MealDoseCard(
                         )
                     }
                 }
+                // Work day or day off: marked as the phone found out, and the user can change it.
+                if (state.showDays) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(AapsSpacing.medium)) {
+                        DayChip(MealDay.Work, state, onDay)
+                        DayChip(MealDay.Off, state, onDay)
+                    }
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(AapsSpacing.medium),
@@ -135,6 +143,17 @@ fun MealDoseCard(
             onDismiss = onDismiss
         )
     }
+}
+
+@Composable
+private fun DayChip(day: MealDay, state: MealDoseUiState, onDay: (MealDay) -> Unit) {
+    val title = day.title() ?: return
+    FilterChip(
+        selected = state.day == day,
+        onClick = { onDay(day) },
+        enabled = !state.busy,
+        label = { Text(stringResource(title)) }
+    )
 }
 
 @Composable

@@ -13,23 +13,34 @@ import kotlin.math.roundToLong
 object MealDoseCodec {
 
     private const val VERSION = "1"
+
+    /** Meals and the doses before "Apply" since work days and days off can be kept apart. */
+    private const val VERSION_WITH_DAYS = "2"
     private const val FIELD = ';'
     private const val LINE = '\n'
     private const val OPEN = "O"
     private const val DONE = "D"
 
     /** Fields of a meal that is still open, and of one that has its result. */
-    private const val OPEN_FIELDS = 11
-    private const val DONE_FIELDS = 17
+    private const val OPEN_FIELDS = 12
+    private const val DONE_FIELDS = 18
+
+    /** Where the kind of day sits in a meal. Version 1 does not have this field. */
+    private const val DAY_FIELD = 3
 
     fun encodeRecords(records: List<MealRecord>): String =
         if (records.isEmpty()) ""
-        else (listOf(VERSION) + records.map { encodeRecord(it) }).joinToString(LINE.toString())
+        else (listOf(VERSION_WITH_DAYS) + records.map { encodeRecord(it) }).joinToString(LINE.toString())
 
+    /** Reads version 2, and version 1 from a build before the kinds of day: those meals are of "every day". */
     fun decodeRecords(text: String): List<MealRecord> {
         val lines = text.split(LINE)
-        if (lines.firstOrNull() != VERSION) return emptyList()
-        return lines.drop(1).mapNotNull { decodeRecord(it) }
+        val withDay = when (lines.firstOrNull()) {
+            VERSION_WITH_DAYS -> true
+            VERSION           -> false
+            else              -> return emptyList()
+        }
+        return lines.drop(1).mapNotNull { decodeRecord(it, withDay) }
     }
 
     private fun encodeRecord(r: MealRecord): String {
@@ -37,6 +48,7 @@ object MealDoseCodec {
             r.start.toString(),
             r.type.code.toString(),
             r.size.code.toString(),
+            r.day.code.toString(),
             number(r.baseDose),
             number(r.given),
             r.givenAt.toString(),
@@ -61,21 +73,23 @@ object MealDoseCodec {
         return fields.joinToString(FIELD.toString())
     }
 
-    private fun decodeRecord(line: String): MealRecord? {
-        val f = line.split(FIELD)
+    private fun decodeRecord(line: String, withDay: Boolean): MealRecord? {
+        val read = line.split(FIELD)
+        // A line of version 1 gets the field it does not have, so both versions are read the same way.
+        val f = if (withDay || read.size < DAY_FIELD) read else read.take(DAY_FIELD) + MealDay.Every.code.toString() + read.drop(DAY_FIELD)
         if (f.size < OPEN_FIELDS) return null
-        val result = when (f[10]) {
+        val result = when (f[11]) {
             OPEN -> null
 
             DONE -> {
                 if (f.size < DONE_FIELDS) return null
                 MealResult(
-                    exclusion = f[11].singleOrNull()?.let { MealExclusion.fromCode(it) } ?: return null,
-                    needUnits = f[12].toDoubleOrNull() ?: return null,
-                    insulinUnits = f[13].toDoubleOrNull() ?: return null,
-                    peakMgdl = f[14].toDoubleOrNull() ?: return null,
-                    lowestMgdl = f[15].toDoubleOrNull() ?: return null,
-                    endMgdl = f[16].toDoubleOrNull() ?: return null
+                    exclusion = f[12].singleOrNull()?.let { MealExclusion.fromCode(it) } ?: return null,
+                    needUnits = f[13].toDoubleOrNull() ?: return null,
+                    insulinUnits = f[14].toDoubleOrNull() ?: return null,
+                    peakMgdl = f[15].toDoubleOrNull() ?: return null,
+                    lowestMgdl = f[16].toDoubleOrNull() ?: return null,
+                    endMgdl = f[17].toDoubleOrNull() ?: return null
                 )
             }
 
@@ -85,13 +99,14 @@ object MealDoseCodec {
             start = f[0].toLongOrNull() ?: return null,
             type = f[1].singleOrNull()?.let { MealType.fromCode(it) } ?: return null,
             size = f[2].singleOrNull()?.let { MealSize.fromCode(it) } ?: return null,
-            baseDose = f[3].toDoubleOrNull() ?: return null,
-            given = f[4].toDoubleOrNull() ?: return null,
-            givenAt = f[5].toLongOrNull() ?: return null,
-            startBgMgdl = f[6].toDoubleOrNull() ?: return null,
-            isfMgdl = f[7].toDoubleOrNull() ?: return null,
-            iobStart = f[8].toDoubleOrNull() ?: return null,
-            activity = f[9] == "1",
+            day = f[DAY_FIELD].singleOrNull()?.let { MealDay.fromCode(it) } ?: return null,
+            baseDose = f[4].toDoubleOrNull() ?: return null,
+            given = f[5].toDoubleOrNull() ?: return null,
+            givenAt = f[6].toLongOrNull() ?: return null,
+            startBgMgdl = f[7].toDoubleOrNull() ?: return null,
+            isfMgdl = f[8].toDoubleOrNull() ?: return null,
+            iobStart = f[9].toDoubleOrNull() ?: return null,
+            activity = f[10] == "1",
             result = result
         )
     }
@@ -122,16 +137,22 @@ object MealDoseCodec {
         )
     }
 
-    /** The dose each meal had before its last "Apply", so it can be put back. */
-    fun encodeUndo(previous: Map<MealType, Double>): String =
+    /** The dose each slot of the settings had before its last "Apply", so it can be put back. */
+    fun encodeUndo(previous: Map<DoseSlot, Double>): String =
         if (previous.isEmpty()) ""
-        else (listOf(VERSION) + MealType.entries.map { type -> previous[type]?.let { number(it) } ?: "" }).joinToString(FIELD.toString())
+        else (listOf(VERSION_WITH_DAYS) + DoseSlot.entries.map { slot -> previous[slot]?.let { number(it) } ?: "" }).joinToString(FIELD.toString())
 
-    fun decodeUndo(text: String): Map<MealType, Double> {
+    /** Reads version 2, and version 1 from a build before the kinds of day: one dose for each meal. */
+    fun decodeUndo(text: String): Map<DoseSlot, Double> {
         val f = text.split(FIELD)
-        if (f.size != MealType.entries.size + 1 || f[0] != VERSION) return emptyMap()
-        return MealType.entries.mapIndexedNotNull { index, type ->
-            f[index + 1].toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }?.let { type to it }
+        val slots = when (f[0]) {
+            VERSION_WITH_DAYS -> DoseSlot.entries
+            VERSION           -> listOf(DoseSlot.Breakfast, DoseSlot.Lunch, DoseSlot.Dinner)
+            else              -> return emptyMap()
+        }
+        if (f.size != slots.size + 1) return emptyMap()
+        return slots.mapIndexedNotNull { index, slot ->
+            f[index + 1].toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }?.let { slot to it }
         }.toMap()
     }
 

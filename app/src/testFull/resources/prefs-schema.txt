@@ -92,12 +92,16 @@ autoISF_easy_plateau|IntKey|true
 autoISF_easy_rise|IntKey|true
 autoISF_max|DoubleKey|true
 autoISF_meal_dose_breakfast|DoubleKey|true
+autoISF_meal_dose_days|BooleanKey|true
+autoISF_meal_dose_dinner_off|DoubleKey|true
 autoISF_meal_dose_dinner|DoubleKey|true
 autoISF_meal_dose_enabled|BooleanKey|true
+autoISF_meal_dose_lunch_off|DoubleKey|true
 autoISF_meal_dose_lunch|DoubleKey|true
 autoISF_meal_dose_meals|StringNonKey|false
 autoISF_meal_dose_undo|StringNonKey|false
 autoISF_meal_dose_waiting|StringNonKey|false
+autoISF_meal_dose_work_day_at|LongNonKey|false
 autoISF_min|DoubleKey|true
 autoISF_steps_effort_protection|BooleanKey|true
 autoISF_steps_guard_steps_30|IntKey|true

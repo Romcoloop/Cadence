@@ -44,5 +44,10 @@ enum class LongNonKey(
     NsClientControlColdSignedAt("nsclient_control_cold_signed_at", 0L, exportable = false),
     NsClientControlHotSignedAt("nsclient_control_hot_signed_at", 0L, exportable = false),
     LastVacuumRun("last_vacuum_run", 0L),
+    /**
+     * Cadence, AutoISF meal dose: the last time the Automation action "Work day for the meal dose" ran.
+     * The day of that time is a work day. Not exportable: it says where this phone was today.
+     */
+    ApsAutoIsfMealDoseWorkDayAt("autoISF_meal_dose_work_day_at", 0L, exportable = false),
 }
 

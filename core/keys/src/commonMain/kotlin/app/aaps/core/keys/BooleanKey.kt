@@ -240,6 +240,21 @@ enum class BooleanKey(
         defaultedBySM = true,
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
     ),
+    /**
+     * Meal dose: lunch and dinner have a second dose for days off ([DoubleKey.ApsAutoIsfMealDoseLunchOff],
+     * [DoubleKey.ApsAutoIsfMealDoseDinnerOff]), and each kind of day learns from its own meals. A day is a
+     * work day from the moment the Automation action "Work day for the meal dose" runs
+     * ([LongNonKey.ApsAutoIsfMealDoseWorkDayAt]) until midnight.
+     */
+    ApsAutoIsfMealDoseDays(
+        "autoISF_meal_dose_days",
+        false,
+        KeysStrings.pref_title_autoisf_meal_dose_days,
+        KeysStrings.pref_summary_autoisf_meal_dose_days,
+        defaultedBySM = true,
+        dependency = ApsAutoIsfMealDose,
+        sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
+    ),
     /** On: the step rules use only the phone's own step sensor (stored like a watch would). Off: only the watch. Needs the activity permission. */
     ApsAutoIsfStepsPhoneSource(
         "autoISF_steps_phone_source",

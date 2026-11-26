@@ -177,6 +177,9 @@
     <string name="autoisf_meal_size_less" comment="Size of a meal next to the usual one: less food than usual">Less</string>
     <string name="autoisf_meal_size_usual" comment="Size of a meal: as much food as usual">Usual</string>
     <string name="autoisf_meal_size_more" comment="Size of a meal next to the usual one: more food than usual">More</string>
+    <string name="autoisf_meal_day_work" comment="A day on which the user works, next to: Day off">Work day</string>
+    <string name="autoisf_meal_day_off" comment="A day on which the user does not work, next to: Work day">Day off</string>
+    <string name="autoisf_meal_with_day" comment="A meal with its kind of day. %1$s=name of the meal, %2$s=kind of day. Example: Lunch, Day off">%1$s, %2$s</string>
     <string name="autoisf_meal_eating" comment="Button the user taps when a meal starts">Eating</string>
     <string name="autoisf_meal_note" comment="Note stored with the bolus. %1$s=name of the meal, %2$s=size of the meal. Example: Meal dose: Lunch (Usual)">Meal dose: %1$s (%2$s)</string>
     <string name="autoisf_meal_dose_line" comment="%1$s=name of the meal, %2$s=size of the meal, %3$s=dose with unit. Example: Lunch, Usual: 2.20 U">%1$s, %2$s: %3$s</string>

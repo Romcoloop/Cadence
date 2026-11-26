@@ -17,10 +17,19 @@ interface MealDosePorts {
 
     fun now(): Long
 
-    /** The dose of the settings for a usual meal of [type], in U. */
-    fun dose(type: MealType): Double
+    /** The user keeps work days and days off apart: lunch and dinner have a second dose for days off. */
+    val splitDays: Boolean
 
-    fun setDose(type: MealType, units: Double)
+    /** The last time the Automation action "Work day" ran. 0 when it never ran. */
+    val workDayAt: Long
+
+    /** The midnight before [time], in the time zone of the phone. */
+    fun startOfDay(time: Long): Long
+
+    /** The dose of the settings in [slot] for a usual meal, in U. */
+    fun dose(slot: DoseSlot): Double
+
+    fun setDose(slot: DoseSlot, units: Double)
 
     /** The three texts of the store, see [MealDoseCodec]. Empty when nothing is stored. */
     var mealsText: String

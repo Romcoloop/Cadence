@@ -54,7 +54,9 @@ data class MealSuggestion(
     /** Start of the meal with the low. 0 for the other reasons. */
     val lowAt: Long = 0L,
     /** The lowest glucose of that meal, in mg/dl. 0 for the other reasons. */
-    val lowMgdl: Double = 0.0
+    val lowMgdl: Double = 0.0,
+    /** The kind of day the dose is for. [MealDay.Every] when days are not kept apart. */
+    val day: MealDay = MealDay.Every
 )
 
 data class MealLearning(
@@ -135,6 +137,20 @@ object MealDoseRules {
 
     /** Older meals are dropped from the store. */
     const val MAX_RECORDS = 60
+
+    /**
+     * The kind of day for a meal of [type] at [now].
+     *
+     * [workDayAt] is the last time the phone said "work day" (the Automation action, for example at
+     * the place of work), 0 when it never did. [startOfDay] is the midnight before [now]. A day is a
+     * work day from that moment until midnight. A time after [now] comes from a clock that was set
+     * back and does not count.
+     */
+    fun day(type: MealType, splitDays: Boolean, workDayAt: Long, startOfDay: Long, now: Long): MealDay = when {
+        !splitDays || !type.splitsDays -> MealDay.Every
+        workDayAt in startOfDay..now   -> MealDay.Work
+        else                           -> MealDay.Off
+    }
 
     /** End of the time that belongs to the meal [record]. */
     fun end(record: MealRecord): Long = record.start + MEAL_MINUTES * MINUTE_MS
@@ -222,10 +238,13 @@ object MealDoseRules {
      *    after [MEALS_AFTER_CHANGE] usable meals with the dose of now, down by at most [LOWER_STEP].
      *
      * A meal is usable when it was "usual", its result has no exclusion and glucose did not go low.
+     *
+     * [day]: with [MealDay.Work] or [MealDay.Off] only the meals of that kind of day count. With
+     * [MealDay.Every] all meals of the type count.
      */
-    fun learn(type: MealType, current: Double, records: List<MealRecord>): MealLearning {
+    fun learn(type: MealType, current: Double, records: List<MealRecord>, day: MealDay = MealDay.Every): MealLearning {
         val dose = if (current.isFinite() && current > 0.0) current else 0.0
-        val done = records.filter { it.type == type && it.result != null }.sortedByDescending { it.start }
+        val done = records.filter { ofDay(it, type, day) && it.result != null }.sortedByDescending { it.start }
         val withThisDose = done.takeWhile { sameDose(it.baseDose, dose) }
         val usable = done.filter { usable(it) }.take(MEALS_USED)
 
@@ -233,7 +252,7 @@ object MealDoseRules {
             val low = withThisDose.take(LOW_LOOK_BACK).firstOrNull { hadLow(it) }
             if (low != null) {
                 val lower = max(0.0, roundToStep(min(dose * (1.0 - LOWER_STEP), dose - DOSE_STEP)))
-                return MealLearning(usable.size, MealSuggestion(type, dose, lower, MealSuggestionReason.LowAfterMeal, 1, 0.0, low.start, low.result?.lowestMgdl ?: 0.0))
+                return MealLearning(usable.size, MealSuggestion(type, dose, lower, MealSuggestionReason.LowAfterMeal, 1, 0.0, low.start, low.result?.lowestMgdl ?: 0.0, day))
             }
         }
         if (usable.size < MEALS_MIN) return MealLearning(usable.size, null)
@@ -262,8 +281,12 @@ object MealDoseRules {
         }
         val suggested = min(MAX_DOSE, max(0.0, roundToStep(raw)))
         if (sameDose(suggested, dose)) return MealLearning(usable.size, null)
-        return MealLearning(usable.size, MealSuggestion(type, dose, suggested, reason, usable.size, middle))
+        return MealLearning(usable.size, MealSuggestion(type, dose, suggested, reason, usable.size, middle, day = day))
     }
+
+    /** True for a meal of [type] that counts for [day]. */
+    fun ofDay(record: MealRecord, type: MealType, day: MealDay): Boolean =
+        record.type == type && (day == MealDay.Every || record.day == day)
 
     /** A meal the need-rule may use. */
     fun usable(record: MealRecord): Boolean {

@@ -27,7 +27,9 @@ enum class MealRefusal {
 data class MealPreview(
     val type: MealType,
     val size: MealSize,
-    /** The dose for this meal and size, in U. 0 when no dose is set. */
+    /** The kind of day the dose is taken from. [MealDay.Every] when days are not kept apart for this meal. */
+    val day: MealDay,
+    /** The dose for this meal, day and size, in U. 0 when no dose is set. */
     val units: Double,
     val refusal: MealRefusal?,
     /** Why the dose would wait. [MealHold.None] when it would be given at once. */
@@ -56,9 +58,11 @@ sealed interface MealStart {
     data class Failed(val message: String) : MealStart
 }
 
-/** One meal on the card. */
+/** One dose on the card: a meal, and with days kept apart also the kind of day. */
 data class MealDoseInfo(
     val type: MealType,
+    /** [MealDay.Every] when days are not kept apart for this meal. */
+    val day: MealDay,
     /** The dose of the settings for a usual meal, in U. */
     val dose: Double,
     val learning: MealLearning,
@@ -77,6 +81,10 @@ data class MealDoseState(
     val meals: List<MealDoseInfo> = emptyList(),
     /** The meal the clock points to. */
     val mealNow: MealType = MealType.Lunch,
+    /** The user keeps work days and days off apart. */
+    val splitDays: Boolean = false,
+    /** What today is so far: [MealDay.Work] or [MealDay.Off]. [MealDay.Every] when days are not kept apart. */
+    val dayNow: MealDay = MealDay.Every,
     /** The max bolus of AAPS, in U. */
     val maxBolus: Double = 0.0,
     /** Why the last dose was not given, when AAPS or the pump refused it. */
@@ -96,6 +104,9 @@ data class MealDoseState(
  * **Learning the dose.** Each meal is kept with what happened in the [MealDoseRules.MEAL_MINUTES]
  * after it. From these meals [MealDoseRules.learn] suggests a dose. A suggestion is only shown:
  * [apply] writes it to the settings, and only from a button after a confirmation.
+ *
+ * **Work days and days off.** When the user keeps them apart, lunch and dinner have a second dose
+ * for days off, and each kind of day learns from its own meals ([MealDoseRules.day]).
  */
 class MealDoseEngine(private val ports: MealDosePorts) {
 
@@ -162,29 +173,40 @@ class MealDoseEngine(private val ports: MealDosePorts) {
             enabled = ports.enabled,
             waiting = waiting,
             waitingHold = if (waiting != null) holdForTheCard(now) else MealHold.None,
-            meals = MealType.entries.map { type ->
-                val dose = dose(type)
+            meals = rows().map { (type, day) ->
+                val slot = DoseSlot.of(type, day)
+                val dose = dose(slot)
                 MealDoseInfo(
                     type = type,
+                    day = day,
                     dose = dose,
-                    learning = MealDoseRules.learn(type, dose, records),
-                    undoTo = previous[type]?.takeIf { !MealDoseRules.sameDose(it, dose) },
-                    last = records.filter { it.type == type && it.result != null }.maxByOrNull { it.start }
+                    learning = MealDoseRules.learn(type, dose, records, day),
+                    undoTo = previous[slot]?.takeIf { !MealDoseRules.sameDose(it, dose) },
+                    last = records.filter { MealDoseRules.ofDay(it, type, day) && it.result != null }.maxByOrNull { it.start }
                 )
             },
             mealNow = ports.mealOfTheClock(now),
+            splitDays = ports.splitDays,
+            // Lunch stands for every meal that has two doses: they all take the same kind of day.
+            dayNow = dayOf(MealType.Lunch, null, now),
             maxBolus = ports.maxBolus(),
             failure = lastFailure
         )
     }
 
-    /** What "Eating" would do now, for the confirmation. Changes nothing. */
-    suspend fun preview(type: MealType, size: MealSize): MealPreview = mutex.withLock {
+    /**
+     * What "Eating" would do now, for the confirmation. Changes nothing.
+     *
+     * [chosenDay] is the kind of day the user picked on the card, null to take what the phone found out.
+     */
+    suspend fun preview(type: MealType, size: MealSize, chosenDay: MealDay? = null): MealPreview = mutex.withLock {
         val now = ports.now()
-        val units = units(type, size)
+        val day = dayOf(type, chosenDay, now)
+        val units = units(type, size, day)
         MealPreview(
             type = type,
             size = size,
+            day = day,
             units = units,
             refusal = refusal(now),
             hold = if (units > 0.0) hold(now, automatic = false) else MealHold.None,
@@ -201,30 +223,32 @@ class MealDoseEngine(private val ports: MealDosePorts) {
      * Runs to its end even when the caller is cancelled: the user confirmed a dose, and closing the
      * screen a moment later must not drop it half way.
      */
-    suspend fun start(type: MealType, size: MealSize): MealStart = mutex.withLock {
-        withContext(NonCancellable) { startNow(type, size) }
+    suspend fun start(type: MealType, size: MealSize, chosenDay: MealDay? = null): MealStart = mutex.withLock {
+        withContext(NonCancellable) { startNow(type, size, chosenDay) }
     }
 
-    private suspend fun startNow(type: MealType, size: MealSize): MealStart {
+    private suspend fun startNow(type: MealType, size: MealSize, chosenDay: MealDay?): MealStart {
         val now = ports.now()
         takeRefusedBoluses()
         refusal(now)?.let { return MealStart.Refused(it, minutesSinceLastMeal(now) ?: 0) }
         lastFailure = null
-        val units = units(type, size)
+        val day = dayOf(type, chosenDay, now)
+        val units = units(type, size, day)
         val record = MealRecord(
             start = now,
             type = type,
             size = size,
-            baseDose = dose(type),
+            baseDose = dose(DoseSlot.of(type, day)),
             given = 0.0,
             givenAt = 0L,
             startBgMgdl = ports.glucose(now)?.mgdl ?: 0.0,
             isfMgdl = ports.isfMgdl() ?: 0.0,
-            iobStart = ports.iob(now) ?: 0.0
+            iobStart = ports.iob(now) ?: 0.0,
+            day = day
         )
         saveRecords(records() + record)
         if (units <= 0.0) {
-            ports.info("Meal dose: $type ($size) noted, no dose is set")
+            ports.info("Meal dose: $type ($size, $day) noted, no dose is set")
             return MealStart.Noted
         }
         val until = now + MealDoseRules.WAIT_MINUTES * MealDoseRules.MINUTE_MS
@@ -255,23 +279,25 @@ class MealDoseEngine(private val ports: MealDosePorts) {
      * was made: then nothing is written.
      */
     suspend fun apply(suggestion: MealSuggestion): Boolean = mutex.withLock {
-        val current = dose(suggestion.type)
+        val slot = DoseSlot.of(suggestion.type, suggestion.day)
+        val current = dose(slot)
         if (!MealDoseRules.sameDose(current, suggestion.current)) return@withLock false
         val value = min(MealDoseRules.MAX_DOSE, max(0.0, MealDoseRules.roundToStep(suggestion.suggested)))
-        ports.setDose(suggestion.type, value)
-        savePreviousDoses(previousDoses() + (suggestion.type to current))
-        ports.info("Meal dose: dose for ${suggestion.type} changed by user from $current to $value (${suggestion.reason})")
+        ports.setDose(slot, value)
+        savePreviousDoses(previousDoses() + (slot to current))
+        ports.info("Meal dose: dose $slot changed by user from $current to $value (${suggestion.reason})")
         true
     }
 
-    /** Puts back the dose the meal had before the last [apply]. */
-    suspend fun undo(type: MealType): Boolean = mutex.withLock {
+    /** Puts back the dose the meal had on this kind of day before the last [apply]. */
+    suspend fun undo(type: MealType, day: MealDay): Boolean = mutex.withLock {
+        val slot = DoseSlot.of(type, day)
         val previous = previousDoses()
-        val value = previous[type] ?: return@withLock false
-        val current = dose(type)
-        ports.setDose(type, min(MealDoseRules.MAX_DOSE, max(0.0, value)))
-        savePreviousDoses(previous - type)
-        ports.info("Meal dose: dose for $type put back by user from $current to $value")
+        val value = previous[slot] ?: return@withLock false
+        val current = dose(slot)
+        ports.setDose(slot, min(MealDoseRules.MAX_DOSE, max(0.0, value)))
+        savePreviousDoses(previous - slot)
+        ports.info("Meal dose: dose $slot put back by user from $current to $value")
         true
     }
 
@@ -388,10 +414,25 @@ class MealDoseEngine(private val ports: MealDosePorts) {
         return MealDoseRules.hold(glucose?.mgdl, glucose?.deltaMgdl, ports.targetMgdl(now), moving, loopClosed, ports.pumpBusy())
     }
 
-    /** The dose of the settings for a usual meal of [type], in U. Never below zero. */
-    private fun dose(type: MealType): Double = ports.dose(type).let { if (it.isFinite() && it > 0.0) it else 0.0 }
+    /** The dose of the settings in [slot] for a usual meal, in U. Never below zero. */
+    private fun dose(slot: DoseSlot): Double = ports.dose(slot).let { if (it.isFinite() && it > 0.0) it else 0.0 }
 
-    private fun units(type: MealType, size: MealSize): Double = MealDoseRules.units(dose(type), size, ports.maxBolus())
+    private fun units(type: MealType, size: MealSize, day: MealDay): Double =
+        MealDoseRules.units(dose(DoseSlot.of(type, day)), size, ports.maxBolus())
+
+    /**
+     * The kind of day for a meal of [type] now. What the user picked on the card comes first: the
+     * phone can be wrong, for example with no location on a work day.
+     */
+    private fun dayOf(type: MealType, chosen: MealDay?, now: Long): MealDay {
+        val found = MealDoseRules.day(type, ports.splitDays, ports.workDayAt, ports.startOfDay(now), now)
+        return if (found == MealDay.Every || chosen == null || chosen == MealDay.Every) found else chosen
+    }
+
+    /** The doses the card shows: one for each meal, or two for lunch and dinner when days are kept apart. */
+    private fun rows(): List<Pair<MealType, MealDay>> = MealType.entries.flatMap { type ->
+        if (ports.splitDays && type.splitsDays) listOf(type to MealDay.Work, type to MealDay.Off) else listOf(type to MealDay.Every)
+    }
 
     private fun refusal(now: Long): MealRefusal? {
         if (!ports.enabled) return MealRefusal.Off
@@ -471,9 +512,9 @@ class MealDoseEngine(private val ports: MealDosePorts) {
         ports.waitingText = MealDoseCodec.encodeWaiting(waiting)
     }
 
-    private fun previousDoses(): Map<MealType, Double> = MealDoseCodec.decodeUndo(ports.undoText)
+    private fun previousDoses(): Map<DoseSlot, Double> = MealDoseCodec.decodeUndo(ports.undoText)
 
-    private fun savePreviousDoses(previous: Map<MealType, Double>) {
+    private fun savePreviousDoses(previous: Map<DoseSlot, Double>) {
         ports.undoText = MealDoseCodec.encodeUndo(previous)
     }
 }

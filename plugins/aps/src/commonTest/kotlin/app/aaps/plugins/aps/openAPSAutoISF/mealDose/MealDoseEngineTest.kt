@@ -548,10 +548,10 @@ class MealDoseEngineTest {
         fiveLunches()
         val suggestion = assertNotNull(engine.state().meals.first { it.type == MealType.Lunch }.learning.suggestion)
         assertEquals(2.2, suggestion.suggested)
-        assertEquals(2.0, app.doses[MealType.Lunch])
+        assertEquals(2.0, app.doses[DoseSlot.Lunch])
 
         assertTrue(engine.apply(suggestion))
-        assertEquals(2.2, app.doses[MealType.Lunch])
+        assertEquals(2.2, app.doses[DoseSlot.Lunch])
         val lunch = engine.state().meals.first { it.type == MealType.Lunch }
         assertEquals(2.2, lunch.dose)
         assertEquals(2.0, lunch.undoTo)
@@ -564,20 +564,20 @@ class MealDoseEngineTest {
         fiveLunches()
         engine.apply(assertNotNull(engine.state().meals.first { it.type == MealType.Lunch }.learning.suggestion))
 
-        assertTrue(engine.undo(MealType.Lunch))
-        assertEquals(2.0, app.doses[MealType.Lunch])
+        assertTrue(engine.undo(MealType.Lunch, MealDay.Every))
+        assertEquals(2.0, app.doses[DoseSlot.Lunch])
         assertNull(engine.state().meals.first { it.type == MealType.Lunch }.undoTo)
-        assertFalse(engine.undo(MealType.Lunch))
-        assertFalse(engine.undo(MealType.Dinner))
+        assertFalse(engine.undo(MealType.Lunch, MealDay.Every))
+        assertFalse(engine.undo(MealType.Dinner, MealDay.Every))
     }
 
     @Test
     fun aSuggestionIsNotAppliedWhenTheDoseChangedMeanwhile() = runTest {
         fiveLunches()
         val suggestion = assertNotNull(engine.state().meals.first { it.type == MealType.Lunch }.learning.suggestion)
-        app.doses[MealType.Lunch] = 3.0
+        app.doses[DoseSlot.Lunch] = 3.0
         assertFalse(engine.apply(suggestion))
-        assertEquals(3.0, app.doses[MealType.Lunch])
+        assertEquals(3.0, app.doses[DoseSlot.Lunch])
         assertEquals("", app.undoText)
     }
 
@@ -592,5 +592,182 @@ class MealDoseEngineTest {
         assertEquals(listOf(0.0, 2.0, 3.0), state.meals.map { it.dose })
         assertNull(state.waiting)
         assertNull(state.failure)
+        // days are not kept apart
+        assertFalse(state.splitDays)
+        assertEquals(MealDay.Every, state.dayNow)
+        assertTrue(state.meals.all { it.day == MealDay.Every })
+    }
+
+    // ---- work days and days off
+
+    private val hour = 60 * MealDoseRules.MINUTE_MS
+
+    /** The Automation action "Work day" ran [hoursAgo] hours ago. */
+    private fun atWork(hoursAgo: Int) {
+        app.workDayAt = app.now() - hoursAgo * hour
+    }
+
+    @Test
+    fun withoutTheSwitchTheKindOfDayChangesNothing() = runTest {
+        atWork(hoursAgo = 2)
+        assertEquals(MealStart.Given(2.0), engine.start(MealType.Lunch, MealSize.Usual, MealDay.Off))
+        assertEquals(MealDay.Every, app.records().single().day)
+    }
+
+    @Test
+    fun onAWorkDayLunchTakesTheWorkDayDose() = runTest {
+        app.splitDays = true
+        atWork(hoursAgo = 2)
+        assertEquals(MealDay.Work, engine.preview(MealType.Lunch, MealSize.Usual).day)
+        assertEquals(MealStart.Given(2.0), engine.start(MealType.Lunch, MealSize.Usual))
+        val meal = app.records().single()
+        assertEquals(MealDay.Work, meal.day)
+        assertEquals(2.0, meal.baseDose)
+    }
+
+    @Test
+    fun onADayOffLunchTakesTheDayOffDose() = runTest {
+        app.splitDays = true
+        val preview = engine.preview(MealType.Lunch, MealSize.Usual)
+        assertEquals(MealDay.Off, preview.day)
+        assertEquals(1.0, preview.units)
+        assertEquals(MealStart.Given(1.0), engine.start(MealType.Lunch, MealSize.Usual))
+        val meal = app.records().single()
+        assertEquals(MealDay.Off, meal.day)
+        assertEquals(1.0, meal.baseDose)
+    }
+
+    @Test
+    fun dinnerAfterWorkIsStillAWorkDay() = runTest {
+        app.splitDays = true
+        atWork(hoursAgo = 9)
+        assertEquals(MealStart.Given(3.0), engine.start(MealType.Dinner, MealSize.Usual))
+        assertEquals(MealDay.Work, app.records().single().day)
+    }
+
+    @Test
+    fun yesterdayAtWorkDoesNotMakeTodayAWorkDay() = runTest {
+        app.splitDays = true
+        // the first "now" is about 11 hours into its day
+        atWork(hoursAgo = 12)
+        assertEquals(MealDay.Off, engine.state().dayNow)
+        assertEquals(MealStart.Given(1.0), engine.start(MealType.Lunch, MealSize.Usual))
+    }
+
+    @Test
+    fun aWorkDayFromAClockThatRanAheadDoesNotCount() = runTest {
+        app.splitDays = true
+        app.workDayAt = app.now() + hour
+        assertEquals(MealDay.Off, engine.state().dayNow)
+    }
+
+    @Test
+    fun breakfastHasOneDoseOnEveryDay() = runTest {
+        app.splitDays = true
+        app.doses[DoseSlot.Breakfast] = 1.2
+        atWork(hoursAgo = 1)
+        assertEquals(MealDay.Every, engine.preview(MealType.Breakfast, MealSize.Usual, MealDay.Off).day)
+        assertEquals(MealStart.Given(1.2), engine.start(MealType.Breakfast, MealSize.Usual, MealDay.Off))
+        assertEquals(MealDay.Every, app.records().single().day)
+    }
+
+    @Test
+    fun whatTheUserPicksOnTheCardComesBeforeThePhone() = runTest {
+        app.splitDays = true
+        // no location today, but it is a work day
+        assertEquals(2.0, engine.preview(MealType.Lunch, MealSize.Usual, MealDay.Work).units)
+        assertEquals(MealStart.Given(2.0), engine.start(MealType.Lunch, MealSize.Usual, MealDay.Work))
+        assertEquals(MealDay.Work, app.records().single().day)
+
+        // the phone was at work, but it is a day off
+        app.passMinutes(MealDoseRules.MINUTES_BETWEEN_MEALS)
+        atWork(hoursAgo = 1)
+        assertEquals(MealStart.Given(1.5), engine.start(MealType.Dinner, MealSize.Usual, MealDay.Off))
+        assertEquals(MealDay.Off, app.records().last().day)
+    }
+
+    @Test
+    fun theCardShowsTwoDosesForLunchAndDinner() = runTest {
+        app.splitDays = true
+        atWork(hoursAgo = 3)
+        val state = engine.state()
+        assertTrue(state.splitDays)
+        assertEquals(MealDay.Work, state.dayNow)
+        assertEquals(
+            listOf(
+                MealType.Breakfast to MealDay.Every,
+                MealType.Lunch to MealDay.Work,
+                MealType.Lunch to MealDay.Off,
+                MealType.Dinner to MealDay.Work,
+                MealType.Dinner to MealDay.Off
+            ),
+            state.meals.map { it.type to it.day }
+        )
+        assertEquals(listOf(0.0, 2.0, 1.0, 3.0, 1.5), state.meals.map { it.dose })
+    }
+
+    /** Five finished usual lunches of [day] that needed [need] U each, with the dose [baseDose]. */
+    private fun lunches(day: MealDay, need: Double, baseDose: Double, firstDaysAgo: Int): List<MealRecord> =
+        (firstDaysAgo until firstDaysAgo + 5).map { daysAgo ->
+            MealRecord(
+                start = app.now() - daysAgo * FakeMealDosePorts.DAY_MS, type = MealType.Lunch, size = MealSize.Usual, baseDose = baseDose,
+                given = baseDose, givenAt = app.now() - daysAgo * FakeMealDosePorts.DAY_MS, startBgMgdl = 110.0, isfMgdl = 40.0, iobStart = 0.0,
+                result = MealResult(MealExclusion.None, need, need, 180.0, 90.0, 115.0), day = day
+            )
+        }
+
+    @Test
+    fun eachKindOfDayLearnsFromItsOwnMeals() = runTest {
+        app.splitDays = true
+        // work day lunches needed 6 U, lunches on days off only 2 U
+        app.mealsText = MealDoseCodec.encodeRecords(lunches(MealDay.Work, 6.0, 2.0, 1) + lunches(MealDay.Off, 2.0, 1.0, 6))
+        val rows = engine.state().meals.filter { it.type == MealType.Lunch }
+
+        val work = assertNotNull(rows.first { it.day == MealDay.Work }.learning.suggestion)
+        assertEquals(MealDay.Work, work.day)
+        assertEquals(2.0, work.current)
+        assertEquals(2.2, work.suggested)
+        assertEquals(6.0, work.medianNeed, 1e-9)
+
+        val off = assertNotNull(rows.first { it.day == MealDay.Off }.learning.suggestion)
+        assertEquals(MealDay.Off, off.day)
+        assertEquals(1.0, off.current)
+        // aims at 0.6 x 2.0 = 1.2, one step up from 1.0 is 1.1
+        assertEquals(1.1, off.suggested)
+        assertEquals(2.0, off.medianNeed, 1e-9)
+    }
+
+    @Test
+    fun mealsFromBeforeTheSwitchAreNotUsedForOneKindOfDay() = runTest {
+        app.mealsText = MealDoseCodec.encodeRecords(lunches(MealDay.Every, 6.0, 2.0, 1))
+        assertNotNull(engine.state().meals.first { it.type == MealType.Lunch }.learning.suggestion)
+
+        app.splitDays = true
+        val rows = engine.state().meals.filter { it.type == MealType.Lunch }
+        assertTrue(rows.all { it.learning.usable == 0 && it.learning.suggestion == null })
+    }
+
+    @Test
+    fun withoutTheSwitchAllMealsOfAKindCountTogether() = runTest {
+        app.mealsText = MealDoseCodec.encodeRecords(lunches(MealDay.Work, 6.0, 2.0, 1).take(3) + lunches(MealDay.Off, 6.0, 2.0, 6).take(2))
+        assertEquals(5, engine.state().meals.first { it.type == MealType.Lunch }.learning.usable)
+    }
+
+    @Test
+    fun applyAndUndoChangeTheDoseOfTheirKindOfDay() = runTest {
+        app.splitDays = true
+        app.mealsText = MealDoseCodec.encodeRecords(lunches(MealDay.Off, 2.0, 1.0, 1))
+        val suggestion = assertNotNull(engine.state().meals.first { it.type == MealType.Lunch && it.day == MealDay.Off }.learning.suggestion)
+
+        assertTrue(engine.apply(suggestion))
+        assertEquals(1.1, app.doses[DoseSlot.LunchOff])
+        assertEquals(2.0, app.doses[DoseSlot.Lunch])
+        val rows = engine.state().meals.filter { it.type == MealType.Lunch }
+        assertEquals(1.0, rows.first { it.day == MealDay.Off }.undoTo)
+        assertNull(rows.first { it.day == MealDay.Work }.undoTo)
+
+        assertFalse(engine.undo(MealType.Lunch, MealDay.Work))
+        assertTrue(engine.undo(MealType.Lunch, MealDay.Off))
+        assertEquals(1.0, app.doses[DoseSlot.LunchOff])
     }
 }

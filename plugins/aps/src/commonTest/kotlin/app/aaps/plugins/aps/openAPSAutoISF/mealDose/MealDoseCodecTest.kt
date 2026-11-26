@@ -34,15 +34,27 @@ class MealDoseCodecTest {
     }
 
     @Test
-    fun everyMealTypeSizeAndExclusionComesBack() {
+    fun everyMealTypeSizeDayAndExclusionComesBack() {
         val records = MealType.entries.flatMap { type ->
             MealSize.entries.flatMap { size ->
-                MealExclusion.entries.map { exclusion ->
-                    done.copy(type = type, size = size, result = done.result?.copy(exclusion = exclusion))
+                MealDay.entries.flatMap { day ->
+                    MealExclusion.entries.map { exclusion ->
+                        done.copy(type = type, size = size, day = day, result = done.result?.copy(exclusion = exclusion))
+                    }
                 }
             }
         }
         assertEquals(records, MealDoseCodec.decodeRecords(MealDoseCodec.encodeRecords(records)))
+        assertEquals(listOf(open.copy(day = MealDay.Work)), MealDoseCodec.decodeRecords(MealDoseCodec.encodeRecords(listOf(open.copy(day = MealDay.Work)))))
+    }
+
+    @Test
+    fun mealsOfABuildBeforeTheKindsOfDayAreStillRead() {
+        val version1 = "1\n" +
+            "1795000000000;L;M;2.200;2.850;1795000060000;111.600;43.200;-0.350;1;O\n" +
+            "1794900000000;D;U;2.200;2.850;1795000060000;111.600;43.200;-0.350;0;D;N;6.125;5.400;201.000;64.000;132.000"
+        assertEquals(listOf(open, done), MealDoseCodec.decodeRecords(version1))
+        assertEquals(MealDay.Every, MealDoseCodec.decodeRecords(version1).first().day)
     }
 
     @Test
@@ -55,16 +67,19 @@ class MealDoseCodecTest {
     fun aBrokenLineIsDroppedAndTheOthersAreKept() {
         val lines = MealDoseCodec.encodeRecords(listOf(open, done)).split("\n").toMutableList()
         lines.add(2, "this;is;not;a;meal")
-        lines.add("1795000000000;L;U;abc;0;0;0;0;0;0;O")
-        lines.add("1795000000000;Q;U;2.000;0;0;0;0;0;0;O")
-        lines.add("1795000000000;L;U;2.000;0;0;0;0;0;0;D;-;1.000")
+        lines.add("1795000000000;L;U;-;abc;0;0;0;0;0;0;O")
+        lines.add("1795000000000;Q;U;-;2.000;0;0;0;0;0;0;O")
+        lines.add("1795000000000;L;U;X;2.000;0;0;0;0;0;0;O")
+        lines.add("1795000000000;L;U;-;2.000;0;0;0;0;0;0;D;-;1.000")
+        // a line of version 1 in a text of version 2
+        lines.add("1795000000000;L;U;2.000;0;0;0;0;0;0;O")
         assertEquals(listOf(open, done), MealDoseCodec.decodeRecords(lines.joinToString("\n")))
     }
 
     @Test
     fun anUnknownVersionGivesNoMeals() {
         val text = MealDoseCodec.encodeRecords(listOf(open, done))
-        assertEquals(emptyList(), MealDoseCodec.decodeRecords("2" + text.drop(1)))
+        assertEquals(emptyList(), MealDoseCodec.decodeRecords("3" + text.drop(1)))
         assertEquals(emptyList(), MealDoseCodec.decodeRecords("garbage"))
     }
 
@@ -92,14 +107,21 @@ class MealDoseCodecTest {
 
     @Test
     fun theDosesBeforeApplyComeBack() {
-        val all = mapOf(MealType.Breakfast to 1.5, MealType.Lunch to 2.2, MealType.Dinner to 0.0)
+        val all = mapOf(DoseSlot.Breakfast to 1.5, DoseSlot.Lunch to 2.2, DoseSlot.LunchOff to 1.1, DoseSlot.Dinner to 0.0, DoseSlot.DinnerOff to 3.05)
         assertEquals(all, MealDoseCodec.decodeUndo(MealDoseCodec.encodeUndo(all)))
-        val one = mapOf(MealType.Lunch to 2.2)
+        val one = mapOf(DoseSlot.LunchOff to 2.2)
         assertEquals(one, MealDoseCodec.decodeUndo(MealDoseCodec.encodeUndo(one)))
         assertEquals("", MealDoseCodec.encodeUndo(emptyMap()))
         assertTrue(MealDoseCodec.decodeUndo("").isEmpty())
         assertTrue(MealDoseCodec.decodeUndo("garbage").isEmpty())
-        assertEquals(mapOf(MealType.Lunch to 2.2), MealDoseCodec.decodeUndo("1;-1.000;2.200;"))
+        assertTrue(MealDoseCodec.decodeUndo("2;1.000;2.000;3.000").isEmpty())
+        assertEquals(mapOf(DoseSlot.Lunch to 2.2), MealDoseCodec.decodeUndo("2;-1.000;2.200;;;"))
+    }
+
+    @Test
+    fun theDosesBeforeApplyOfABuildBeforeTheKindsOfDayAreStillRead() {
+        assertEquals(mapOf(DoseSlot.Breakfast to 1.5, DoseSlot.Dinner to 3.0), MealDoseCodec.decodeUndo("1;1.500;;3.000"))
+        assertTrue(MealDoseCodec.decodeUndo("1;1.500;;3.000;;").isEmpty())
     }
 
     @Test

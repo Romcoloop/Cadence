@@ -17,6 +17,13 @@ internal fun MealSize.title(): TextRef = when (this) {
     MealSize.More  -> ApsStrings.autoisf_meal_size_more
 }
 
+/** The name of the kind of day as the user reads it. Null for [MealDay.Every]: then there is nothing to name. */
+internal fun MealDay.title(): TextRef? = when (this) {
+    MealDay.Every -> null
+    MealDay.Work  -> ApsStrings.autoisf_meal_day_work
+    MealDay.Off   -> ApsStrings.autoisf_meal_day_off
+}
+
 /** Why a dose waits, as a full sentence. Null for [MealHold.None]. */
 internal fun MealHold.sentence(): TextRef? = when (this) {
     MealHold.None          -> null

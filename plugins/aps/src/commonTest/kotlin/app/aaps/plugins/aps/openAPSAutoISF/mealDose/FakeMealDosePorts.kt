@@ -17,10 +17,23 @@ class FakeMealDosePorts : MealDosePorts {
     var time = 1_795_000_000_000L
     override fun now(): Long = time
 
-    val doses = mutableMapOf(MealType.Breakfast to 0.0, MealType.Lunch to 2.0, MealType.Dinner to 3.0)
-    override fun dose(type: MealType): Double = doses[type] ?: 0.0
-    override fun setDose(type: MealType, units: Double) {
-        doses[type] = units
+    override var splitDays = false
+    override var workDayAt = 0L
+
+    /** Days of the test start at midnight UTC. The first "now" is about 11 hours into its day. */
+    override fun startOfDay(time: Long): Long = time - time % DAY_MS
+
+    val doses = mutableMapOf(
+        DoseSlot.Breakfast to 0.0,
+        DoseSlot.Lunch to 2.0,
+        DoseSlot.LunchOff to 1.0,
+        DoseSlot.Dinner to 3.0,
+        DoseSlot.DinnerOff to 1.5
+    )
+
+    override fun dose(slot: DoseSlot): Double = doses[slot] ?: 0.0
+    override fun setDose(slot: DoseSlot, units: Double) {
+        doses[slot] = units
     }
 
     /** Set to make the store fail, as a broken preference file would. */
@@ -131,4 +144,9 @@ class FakeMealDosePorts : MealDosePorts {
     }
 
     fun records(): List<MealRecord> = MealDoseCodec.decodeRecords(meals)
+
+    companion object {
+
+        const val DAY_MS = 24 * 60 * MealDoseRules.MINUTE_MS
+    }
 }

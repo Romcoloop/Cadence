@@ -429,6 +429,32 @@ enum class DoubleKey(
         unitType = UnitType.INSULIN,
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
     ),
+    /** Meal dose for a usual lunch on a day off, in U. Only used with [BooleanKey.ApsAutoIsfMealDoseDays] on. */
+    ApsAutoIsfMealDoseLunchOff(
+        key = "autoISF_meal_dose_lunch_off",
+        defaultValue = 0.0,
+        min = 0.0,
+        max = 10.0,
+        title = KeysStrings.pref_title_autoisf_meal_dose_lunch_off,
+        summary = KeysStrings.pref_summary_autoisf_meal_dose_value,
+        defaultedBySM = true,
+        dependency = BooleanKey.ApsAutoIsfMealDoseDays,
+        unitType = UnitType.INSULIN,
+        sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
+    ),
+    /** Meal dose for a usual dinner on a day off, in U. Only used with [BooleanKey.ApsAutoIsfMealDoseDays] on. */
+    ApsAutoIsfMealDoseDinnerOff(
+        key = "autoISF_meal_dose_dinner_off",
+        defaultValue = 0.0,
+        min = 0.0,
+        max = 10.0,
+        title = KeysStrings.pref_title_autoisf_meal_dose_dinner_off,
+        summary = KeysStrings.pref_summary_autoisf_meal_dose_value,
+        defaultedBySM = true,
+        dependency = BooleanKey.ApsAutoIsfMealDoseDays,
+        unitType = UnitType.INSULIN,
+        sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
+    ),
 
     ;
 

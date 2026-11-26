@@ -24,6 +24,7 @@ import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.interfaces.utils.MidnightTime
 import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.DoubleKey
+import app.aaps.core.keys.LongNonKey
 import app.aaps.core.keys.StringNonKey
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.objects.extensions.convertedToAbsolute
@@ -82,16 +83,18 @@ class MealDose(
     }
 
     suspend fun state(): MealDoseState = engine.state()
-    suspend fun preview(type: MealType, size: MealSize): MealPreview = engine.preview(type, size)
-    suspend fun start(type: MealType, size: MealSize): MealStart = engine.start(type, size)
+    suspend fun preview(type: MealType, size: MealSize, chosenDay: MealDay?): MealPreview = engine.preview(type, size, chosenDay)
+    suspend fun start(type: MealType, size: MealSize, chosenDay: MealDay?): MealStart = engine.start(type, size, chosenDay)
     suspend fun cancelWaiting(): Boolean = engine.cancelWaiting()
     suspend fun apply(suggestion: MealSuggestion): Boolean = engine.apply(suggestion)
-    suspend fun undo(type: MealType): Boolean = engine.undo(type)
+    suspend fun undo(type: MealType, day: MealDay): Boolean = engine.undo(type, day)
 
-    private fun doseKey(type: MealType): DoubleKey = when (type) {
-        MealType.Breakfast -> DoubleKey.ApsAutoIsfMealDoseBreakfast
-        MealType.Lunch     -> DoubleKey.ApsAutoIsfMealDoseLunch
-        MealType.Dinner    -> DoubleKey.ApsAutoIsfMealDoseDinner
+    private fun doseKey(slot: DoseSlot): DoubleKey = when (slot) {
+        DoseSlot.Breakfast -> DoubleKey.ApsAutoIsfMealDoseBreakfast
+        DoseSlot.Lunch     -> DoubleKey.ApsAutoIsfMealDoseLunch
+        DoseSlot.LunchOff  -> DoubleKey.ApsAutoIsfMealDoseLunchOff
+        DoseSlot.Dinner    -> DoubleKey.ApsAutoIsfMealDoseDinner
+        DoseSlot.DinnerOff -> DoubleKey.ApsAutoIsfMealDoseDinnerOff
     }
 
     /** Every bolus in the time, the SMBs and the meal dose too. Priming and basal insulin by pen are no boluses. */
@@ -120,9 +123,15 @@ class MealDose(
 
         override fun now(): Long = dateUtil.now()
 
-        override fun dose(type: MealType): Double = preferences.get(doseKey(type))
+        override val splitDays: Boolean get() = preferences.get(BooleanKey.ApsAutoIsfMealDoseDays)
 
-        override fun setDose(type: MealType, units: Double) = preferences.put(doseKey(type), units)
+        override val workDayAt: Long get() = preferences.get(LongNonKey.ApsAutoIsfMealDoseWorkDayAt)
+
+        override fun startOfDay(time: Long): Long = MidnightTime.before(time, SystemTimeZone.current())
+
+        override fun dose(slot: DoseSlot): Double = preferences.get(doseKey(slot))
+
+        override fun setDose(slot: DoseSlot, units: Double) = preferences.put(doseKey(slot), units)
 
         override var mealsText: String
             get() = preferences.get(StringNonKey.ApsAutoIsfMealDoseMeals)
