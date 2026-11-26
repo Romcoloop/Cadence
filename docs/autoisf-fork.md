@@ -374,7 +374,8 @@ A dose of insulin for each main meal, given at the start of the meal with one bu
 suggestion for that dose from your meals so far. It is off by default, and off means nothing of this
 chapter is active.
 
-> **Status:** new, in the branch `meal-dose`. It was not yet tested on a phone with a pump.
+> **Status:** new, in the branch `meal-dose`; work days and days off (9.3) in the branch
+> `meal-dose-days`. It was not yet tested on a phone with a pump.
 
 **Where:** settings of the OpenAPS AutoISF plugin → **Meal dose**: the switch, and one dose each for a
 usual breakfast, lunch and dinner (0 to 10 U, 0 = no dose). With the switch on, the AutoISF plugin
@@ -385,7 +386,7 @@ dose is off.
 
 1. Pick the meal and the size. The card marks the meal the clock points to (breakfast before 10:30,
    lunch before 15:30, then dinner). The size is **Less** (dose × 0.7), **Usual** or **More**
-   (dose × 1.3).
+   (dose × 1.3). With work days and days off kept apart, the card also shows the kind of day, see 9.3.
 2. Tap **Eating**. A dialog shows the dose and what will happen. Nothing is given before you confirm.
 3. After you confirm, one of two things happens:
     - Glucose is at or above target and does not fall: the dose goes to the pump at once, as a
@@ -469,3 +470,44 @@ need, the suggestion), `MealDoseEngine.kt` (the flow, behind the interface `Meal
 `autoISF_meal_dose_waiting`, `autoISF_meal_dose_undo`. The loop is touched in two places of
 `OpenAPSAutoISFPlugin.invoke`: `mealDose.holdsSmb` and `mealDose.afterRun`. Tests:
 `MealDoseRulesTest`, `MealDoseCodecTest`, `MealDoseEngineTest` in `commonTest`.
+
+### 9.3 Work days and days off
+
+A lunch at work and a lunch at home are often not the same meal. With the switch **Work days and days
+off** (settings → Meal dose) lunch and dinner get a second dose for days off, and each kind of day is
+learned from its own meals. It is off by default.
+
+**Which day is it?** A day is a work day from the moment the Automation action **Work day for the
+meal dose** runs, until midnight. Every other day is a day off. So the app needs one Automation rule
+from you:
+
+1. Automation → add a rule.
+2. Trigger: **Location**. Pick the place of your work on the map and set a distance. "When you enter
+   the area" runs once when you arrive. "When you are inside the area" also works when the arrival
+   was missed, and runs again every 5 minutes.
+3. Action: **Work day for the meal dose**, in the group "Loop & insulin".
+
+The Wi-Fi of the office or a Bluetooth device work as a trigger too. For the location, the location
+service of Automation must be on (AAPS preferences → Automation) and AAPS needs the location
+permission "all the time".
+
+What to know:
+
+- **Breakfast is not split.** It has one dose on every day. Breakfast at home comes before the phone
+  can know that you go to work.
+- **On the card,** for lunch and dinner, **Work day** or **Day off** is marked as the phone found
+  out. You can tap the other one before you confirm, for example when the phone had no location
+  today. The confirmation names the day. Your pick holds for this one meal.
+- **The doses:** "Dose for a usual lunch" and "Dose for a usual dinner" are then the doses for work
+  days. The two new settings are the doses for days off. They start at 0, so on a day off the meal is
+  only noted until you set a dose or apply a first suggestion.
+- **Learning:** each kind of day uses only its own meals. Meals from before the switch are not used
+  for either kind. They count again when you switch it off. Days off are few, so their first
+  suggestion needs some weeks.
+- **When the phone is wrong:** with no location on a work day the card shows "Day off" and would take
+  that dose. Look at the day in the confirmation.
+
+For developers: `MealDoseRules.day`, `MealDay`, `DoseSlot`. Keys: `autoISF_meal_dose_days`,
+`autoISF_meal_dose_lunch_off`, `autoISF_meal_dose_dinner_off`, and `autoISF_meal_dose_work_day_at`
+(the time of the action, not exported). The action is `ActionMealDoseWorkDay` in `plugins/automation`.
+The stored meals are version 2 now; version 1 from a build before this is still read.

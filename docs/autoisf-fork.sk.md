@@ -372,7 +372,8 @@ pravidlo `AutoIsfVisibility.FULL_SETTINGS` v `core/keys`, ktoré skrýva plné n
 Dávka inzulínu pre každé hlavné jedlo, podaná na začiatku jedla jedným tlačidlom, a návrh tejto dávky
 z tvojich doterajších jedál. Predvolene je vypnutá a vypnuté znamená, že nič z tejto kapitoly nebeží.
 
-> **Stav:** nové, vo vetve `meal-dose`. Na telefóne s pumpou to ešte nebolo odskúšané.
+> **Stav:** nové, vo vetve `meal-dose`; pracovné dni a voľno (9.3) vo vetve `meal-dose-days`.
+> Na telefóne s pumpou to ešte nebolo odskúšané.
 
 **Kde:** nastavenia pluginu OpenAPS AutoISF → **Meal dose**: prepínač a po jednej dávke pre obvyklé
 raňajky, obed a večeru (0 až 10 U, 0 = bez dávky). So zapnutým prepínačom je na obrazovke pluginu
@@ -381,7 +382,8 @@ AutoISF karta **Meal dose**. Simple mode AAPS nastavenia skrýva a dávka pri je
 ### 9.1 Tlačidlo Eating
 
 1. Vyber jedlo a veľkosť. Karta označí jedlo podľa hodín (raňajky do 10:30, obed do 15:30, potom
-   večera). Veľkosť je **Less** (dávka × 0,7), **Usual** alebo **More** (dávka × 1,3).
+   večera). Veľkosť je **Less** (dávka × 0,7), **Usual** alebo **More** (dávka × 1,3). Keď rozlišuješ
+   pracovné dni a voľno, karta ukáže aj typ dňa, pozri 9.3.
 2. Ťukni na **Eating**. Okno ukáže dávku a čo sa stane. Pred potvrdením sa nič nepodá.
 3. Po potvrdení nastane jedno z dvoch:
     - Glykémia je na cieli alebo nad ním a neklesá: dávka ide hneď do pumpy ako bežný bolus.
@@ -460,3 +462,43 @@ neexportuje: `autoISF_meal_dose_meals`, `autoISF_meal_dose_waiting`, `autoISF_me
 loopu sa zasahuje na dvoch miestach v `OpenAPSAutoISFPlugin.invoke`: `mealDose.holdsSmb`
 a `mealDose.afterRun`. Testy: `MealDoseRulesTest`, `MealDoseCodecTest`, `MealDoseEngineTest`
 v `commonTest`.
+
+### 9.3 Pracovné dni a voľno
+
+Obed v práci a obed doma často nie sú to isté jedlo. Prepínačom **Work days and days off**
+(nastavenia → Meal dose) dostanú obed a večera druhú dávku pre voľné dni a každý typ dňa sa učí
+zo svojich jedál. Predvolene je vypnutý.
+
+**Aký je dnes deň?** Deň je pracovný od chvíle, keď prebehne akcia Automatizácie **Work day for the
+meal dose**, až do polnoci. Každý iný deň je voľno. Appka od teba preto potrebuje jedno pravidlo
+Automatizácie:
+
+1. Automatizácia → pridaj pravidlo.
+2. Spúšťač: **Location** (poloha). Vyber na mape miesto pracoviska a nastav vzdialenosť. „When you
+   enter the area“ prebehne raz pri príchode. „When you are inside the area“ funguje, aj keď sa
+   príchod nezachytil, a opakuje sa každých 5 minút.
+3. Akcia: **Work day for the meal dose**, v skupine „Loop & insulin“.
+
+Ako spúšťač poslúži aj pracovná Wi-Fi alebo zariadenie Bluetooth. Pre polohu musí bežať služba polohy
+Automatizácie (nastavenia AAPS → Automation) a AAPS potrebuje povolenie na polohu „vždy“.
+
+Čo treba vedieť:
+
+- **Raňajky sa nedelia.** Majú jednu dávku na každý deň. Raňajky doma sú skôr, než telefón môže
+  vedieť, že ideš do práce.
+- **Na karte** je pri obede a večeri označené **Work day** alebo **Day off** podľa toho, čo telefón
+  zistil. Pred potvrdením môžeš ťuknúť na druhé, napríklad keď telefón dnes nemal polohu. Potvrdzovacie
+  okno deň pomenuje. Tvoja voľba platí len pre toto jedno jedlo.
+- **Dávky:** „Dose for a usual lunch“ a „Dose for a usual dinner“ sú potom dávky pre pracovné dni.
+  Dve nové nastavenia sú dávky pre voľno. Začínajú na 0, takže vo voľný deň sa jedlo len zaznamená,
+  kým dávku nenastavíš alebo nepoužiješ prvý návrh.
+- **Učenie:** každý typ dňa používa len svoje jedlá. Jedlá spred zapnutia prepínača sa nepoužijú ani
+  pre jeden typ. Po vypnutí sa rátajú znova. Voľných dní je málo, takže prvý návrh pre ne príde až
+  po niekoľkých týždňoch.
+- **Keď sa telefón pomýli:** bez polohy v pracovný deň karta ukáže „Day off“ a vzala by tú dávku.
+  Pozri si deň v potvrdzovacom okne.
+
+Pre vývojárov: `MealDoseRules.day`, `MealDay`, `DoseSlot`. Kľúče: `autoISF_meal_dose_days`,
+`autoISF_meal_dose_lunch_off`, `autoISF_meal_dose_dinner_off` a `autoISF_meal_dose_work_day_at`
+(čas akcie, neexportuje sa). Akcia je `ActionMealDoseWorkDay` v `plugins/automation`. Uložené jedlá
+sú teraz vo verzii 2; verzia 1 z buildu spred tejto zmeny sa stále prečíta.
