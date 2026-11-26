@@ -379,6 +379,12 @@ z tvojich doterajších jedál. Predvolene je vypnutá a vypnuté znamená, že 
 raňajky, obed a večeru (0 až 10 U, 0 = bez dávky). So zapnutým prepínačom je na obrazovke pluginu
 AutoISF karta **Meal dose**. Simple mode AAPS nastavenia skrýva a dávka pri jedle je v ňom vypnutá.
 
+**Krátka cesta ku karte:** tlačidlá QuickLaunch na hlavnej obrazovke vedia otvoriť obrazovku pluginu.
+Otvor **Configure QuickLaunch** (nájde ho vyhľadávanie v appke), zroluj dole k pluginom a pri
+**Auto ISF** ťukni na **+**. Uloží sa to hneď. Nové tlačidlo otvorí obrazovku AutoISF a karta
+**Meal dose** je na nej úplne hore. Vlastné tlačidlo Eating na hlavnej obrazovke je v pláne, pozri
+kapitolu 4.
+
 ### 9.1 Tlačidlo Eating
 
 1. Vyber jedlo a veľkosť. Karta označí jedlo podľa hodín (raňajky do 10:30, obed do 15:30, potom
@@ -435,7 +441,7 @@ nie je medzera dlhšia než 30 minút; potreba je medzi 0 a 50 U.
 |---|---|
 | Glykémia klesla pod 3,9 mmol/l po jednom z posledných 3 jedál s terajšou dávkou a dávka bola podaná | o 20 % menej, hneď |
 | Menej než 5 použiteľných jedál | žiadny; karta píše „3 of 5 usual meals for a suggestion“ |
-| 5 a viac použiteľných jedál (ráta sa 7 najnovších) | cieľ je 60 % strednej potreby (medián), ale nikdy viac než najmenšia potreba z týchto jedál |
+| 5 a viac použiteľných jedál (ráta sa 7 najnovších) | cieľ je podiel zo strednej potreby (medián), ale nikdy viac než najmenšia potreba z týchto jedál. Podiel je najprv 60 %; nárast glykémie ho potom posúva medzi 50 a 80 %, pozri „Nárast posúva podiel“ |
 | – dávka je pod cieľom | hore najviac o 10 % na krok, a až po 3 použiteľných jedlách s terajšou dávkou |
 | – dávka je nad cieľom | dole najviac o 20 % na krok |
 | – dávka nie je nastavená | prvá dávka: polovica cieľa |
@@ -444,15 +450,72 @@ Dávky sú v krokoch po 0,05 U. Návrh sa len zobrazí, aj s dôvodom. **Apply**
 a zapíše dávku do nastavení. **Back to …** vráti dávku spred posledného Apply. Jedlá ostávajú len
 v telefóne (60 najnovších) a do exportu nastavení sa nezapisujú.
 
+**Prvé jedlá.** Nechaj dávku na 0 a pri každom hlavnom jedle ťukni na **Eating**. Tlačidlo vtedy
+jedlo len zaznamená a bolus si dáš sám tak ako vždy. Ten bolus sa ráta: do potreby ide všetok
+inzulín za 4 hodiny, teda aj tvoje bolusy a SMB. Ráta sa aj bolus daný krátko pred ťuknutím, cez
+IOB na začiatku. Po 4 hodinách pribudne v riadku jedla údaj typu
+`Last: 25.11., peak 9.8 mmol/l, lowest 5.1 mmol/l, needed 6.40 U`. Ak je jedlo použiteľné, počítadlo
+stúpne, napríklad na „1 of 5 usual meals for a suggestion“. Jedlo vynechané pre pohyb, ďalšie jedlo
+alebo chýbajúce dáta má v tom riadku dôvod. Jedlo s veľkosťou Less alebo More, alebo s glykémiou pod
+3,9 mmol/l, má bežný riadok a len sa neráta.
+
+Prvý návrh neznamená prvé jedlo. Príde po 5 použiteľných jedlách toho istého druhu (s 9.3 aj toho
+istého typu dňa), takže až šieste jedlo môže začať s dávkou z karty.
+
+**Príklad** s vymyslenými číslami. Päť obvyklých večerí potrebovalo 5,5, 6,0, 6,5, 7,0 a 8,0 U.
+
+| Krok | Výsledok |
+|---|---|
+| Stredná potreba (medián) | 6,5 U |
+| Cieľ: 60 % z nej a nie viac než najmenšia potreba (5,5 U) | 3,9 U |
+| Prvý návrh, keď dávka nie je nastavená: polovica cieľa | 1,95 U |
+| Ďalšie návrhy, každý po 3 použiteľných jedlách s terajšou dávkou | 2,15 U, 2,35 U, 2,60 U … až po 3,9 U |
+
+Od 1,95 U po 3,9 U je to 8 krokov, teda najmenej 24 použiteľných večerí. Cieľ sa po každom jedle
+počíta znova, takže sa hýbe s novými jedlami.
+
+**Návrh a dávka sú dve čísla.** Návrh je to, čo karta práve ponúka. Mení sa s novými jedlami
+a niekedy nie je žiadny: keď je dávka na cieli, alebo pri kroku hore, kým s terajšou dávkou nie sú
+3 použiteľné jedlá. Dávka je číslo v nastaveniach, ktoré tlačidlo podá. Sama sa nezmení nikdy, len
+cez **Apply** alebo keď nastavíš novú. Dávku si môžeš kedykoľvek nastaviť sám. Návrhy potom
+vychádzajú z tvojho čísla.
+
+**Typický nárast.** Pod posledným jedlom je v riadku údaj typu
+`Typical rise: 3.2 mmol/l, peak after 75 minutes (usual meals: 5)`. Nárast je od glykémie pri
+ťuknutí po najvyššiu glykémiu za 4 hodiny. Riadok ukazuje strednú hodnotu z tých istých jedál,
+z ktorých sa učí dávka (použiteľné, 7 najnovších), a stredný čas po tú najvyššiu glykémiu. Jedlá
+uložené buildom spred tejto zmeny čas nemajú, takže riadok môže byť spočiatku bez neho.
+
+**Nárast posúva podiel.** To, ako glykémia stúpa, hovorí viac než samotná potreba: rýchly a skorý
+nárast znamená rýchle sacharidy alebo inzulín, ktorý prišiel neskoro, pomalý a neskorý znamená tuky
+a bielkoviny a vyšší nárast pri rovnakom jedle a dávke znamená nižšiu citlivosť. Z jednej krivky sa
+to od seba oddeliť nedá, preto sa pravidlo pozerá na strednú hodnotu z najmenej 3 použiteľných jedál
+**s terajšou dávkou**. To, čo je v jeden deň inak, rieši AutoISF priamo počas jedla.
+
+| Jedlá s terajšou dávkou ukazujú | Podiel, ku ktorému sa dávka vedie |
+|---|---|
+| Nárast nad 3,0 mmol/l (54 mg/dl), vrchol do 2 hodín a žiadne z najnovších jedál s touto dávkou pod 4,4 mmol/l (80 mg/dl) | o 10 bodov viac, než je dávka teraz: najmenej 70 %, najviac 80 % |
+| Nárast pod 1,0 mmol/l (18 mg/dl) | o 10 bodov menej, než je dávka teraz, nie pod 50 %. Dávka na 50 % alebo pod tým ostáva; hore nejde |
+| Vrchol neskôr než po 2,5 hodine | pomalé jedlo: dávka hore nejde. Nad 80 % klesá na 80 % |
+| Čokoľvek iné, menej než 3 také jedlá, alebo chýba čas vrcholu | pod 60 %: hore smerom k 60 %. Od 60 do 80 %: dávka ostáva. Nad 80 %: dole na 80 % |
+
+Ostatné platí ako doteraz: krok hore je najviac 10 % dávky, krok dole najviac 20 %, dávka nikdy nie
+je nad najmenšou potrebou a pokles má prednosť pred všetkým. Karta napíše dôvod aj s číslami,
+napríklad „glucose went up by about 4.1 mmol/l, was highest after 55 minutes and stayed above
+4.4 mmol/l“. Dávka medzi 60 a 80 % potreby sa už neťahá späť na 60 %, takže podiel, ktorý si nárast
+vyslúžil, sa ďalším jedlom nestratí. Prvá dávka (keď nie je nastavená žiadna) sa na nárast nepozerá.
+V príklade vyššie by cieľ pokračoval z 3,9 U na 4,55 U (70 %) a 5,2 U (80 %), keby glykémia aj s tými
+dávkami stúpala vysoko a skoro.
+
 **Prečítaj si pred použitím:**
 
-- Čísla (60 %, 10 %, 20 %, 4 hodiny, veľkosti 0,7 a 1,3) sú opatrný prvý odhad. Nikto ich neoveril
+- Čísla (60 %, 10 %, 20 %, 4 hodiny, veľkosti 0,7 a 1,3 a hranice pravidla nárastu) sú opatrný prvý
+  odhad. Nikto ich neoveril
   ako dávkovanie pre teba.
 - Appka nevie, čo ješ. Učí sa tvoje **obvyklé** jedlo. Pri malom jedle zvoľ „Less“ alebo tlačidlo
   nepoužívaj. Ak ťukneš na Eating a potom neješ, máš bolus bez jedla.
 - Potreba sa počíta s bazálom a ISF z tvojho profilu. Ak nesedia, nesedí ani potreba.
-- Opatrný začiatok: nechaj dávku na 0 a pri každom hlavnom jedle ťukni na Eating. Po 5 použiteľných
-  jedlách karta navrhne prvú dávku.
+- Opatrný začiatok: pri prvých jedlách nechaj dávku na 0, pozri „Prvé jedlá“ vyššie.
 
 Pre vývojárov: balík `openAPSAutoISF/mealDose`. `MealDoseRules.kt` (kedy sa dávka smie podať, potreba,
 návrh), `MealDoseEngine.kt` (priebeh, za rozhraním `MealDosePorts`), `MealDose.kt` (strana appky),
@@ -461,7 +524,10 @@ návrh), `MealDoseEngine.kt` (priebeh, za rozhraním `MealDosePorts`), `MealDose
 neexportuje: `autoISF_meal_dose_meals`, `autoISF_meal_dose_waiting`, `autoISF_meal_dose_undo`. Do
 loopu sa zasahuje na dvoch miestach v `OpenAPSAutoISFPlugin.invoke`: `mealDose.holdsSmb`
 a `mealDose.afterRun`. Testy: `MealDoseRulesTest`, `MealDoseCodecTest`, `MealDoseEngineTest`
-v `commonTest`.
+v `commonTest`. Typický nárast je `MealDoseRules.typicalRise` a `MealRise`; pravidlo podielu je
+v `MealDoseRules.learn` (`RiseSignal`, konštanty `SHARE_*`, `RISE_*`, `EARLY_PEAK_MINUTES`,
+`LATE_PEAK_MINUTES`). Uložený výsledok môže mať na konci o jedno pole viac, minúty po najvyššiu
+glykémiu; build spred tejto zmeny prečíta jedlo bez tohto poľa.
 
 ### 9.3 Pracovné dni a voľno
 
@@ -473,14 +539,35 @@ zo svojich jedál. Predvolene je vypnutý.
 meal dose**, až do polnoci. Každý iný deň je voľno. Appka od teba preto potrebuje jedno pravidlo
 Automatizácie:
 
-1. Automatizácia → pridaj pravidlo.
-2. Spúšťač: **Location** (poloha). Vyber na mape miesto pracoviska a nastav vzdialenosť. „When you
-   enter the area“ prebehne raz pri príchode. „When you are inside the area“ funguje, aj keď sa
-   príchod nezachytil, a opakuje sa každých 5 minút.
-3. Akcia: **Work day for the meal dose**, v skupine „Loop & insulin“.
+1. Otvor **Automation** a ťukni na **+** (Add rule).
+2. **Task name:** ľubovoľný názov, napríklad „Work“. **User action** nechaj vypnuté a **Enabled**
+   zapnuté. Pravidlo so zapnutým User action beží, len keď ho spustíš ručne.
+3. **Add trigger** → **Sensors & connectivity** → **Location**. Daj miestu názov, nastav ho cez
+   **Current Location** (keď tam práve si) alebo **Pick from map** a nastav vzdialenosť v metroch.
+   Začína na 200 m.
+4. Vyber režim **When you are inside the area**. Funguje, aj keď sa príchod nezachytil. Pravidlo
+   potom beží znova, kým tam si, najviac raz za 5 minút. Nevadí to: akcia si len zapíše čas.
+   „When you enter the area named“ prebehne raz pri príchode a deň sa stratí, keď telefón tú chvíľu
+   nezachytí.
+5. **Add action** → **Loop & insulin** → **Work day for the meal dose**. Nemá žiadne nastavenia.
+6. Ulož ikonou diskety hore.
 
-Ako spúšťač poslúži aj pracovná Wi-Fi alebo zariadenie Bluetooth. Pre polohu musí bežať služba polohy
-Automatizácie (nastavenia AAPS → Automation) a AAPS potrebuje povolenie na polohu „vždy“.
+Ako spúšťač poslúži aj pracovná Wi-Fi (spúšťač **WiFi SSID**) alebo zariadenie Bluetooth (spúšťač
+**Connection to Bluetooth device**). Spúšťač Wi-Fi polohu nepoužíva: pozerá na názov siete, ku
+ktorej je telefón pripojený.
+
+**Odkiaľ je poloha.** Na obrazovke Automation ťukni vpravo hore na ozubené koliesko →
+**Location service**. To isté nastavenie je v zozname všetkých nastavení pod Automation.
+
+| Location service | Čo robí | Hodí sa |
+|---|---|---|
+| Use passive location (predvolené) | AAPS dostane polohu, len keď si ju vypýta iná appka | pre toto pravidlo nie |
+| Use network location | Wi-Fi a vysielače operátora. Funguje v budove. Desiatky metrov s Wi-Fi v okolí, stovky metrov len z vysielačov | práca v budove |
+| Use GPS location | Vonku pár metrov. V budove často nie je signál a vtedy ostáva posledné nájdené miesto. Berie viac batérie | práca vonku |
+
+So sieťou alebo GPS si AAPS pýta polohu každých 5 minút. Pravidlo nepozerá na presnosť polohy, len
+na vzdialenosť od tvojho miesta. Ak pravidlo v práci neprebehne, zväčši vzdialenosť alebo skús druhý
+zdroj. AAPS potrebuje aj povolenie na polohu „vždy“.
 
 Čo treba vedieť:
 
@@ -497,6 +584,13 @@ Automatizácie (nastavenia AAPS → Automation) a AAPS potrebuje povolenie na po
   po niekoľkých týždňoch.
 - **Keď sa telefón pomýli:** bez polohy v pracovný deň karta ukáže „Day off“ a vzala by tú dávku.
   Pozri si deň v potvrdzovacom okne.
+- **Keď nebeží žiadne pravidlo:** Automation nespúšťa tvoje pravidlá, kým je loop pozastavený alebo
+  vypnutý, alebo je pumpa odpojená. Príchod v tom čase sa pri „When you enter the area named“
+  stratí. „When you are inside the area“ prebehne, len čo pravidlá zase bežia.
+- **Kontrola:** keď pravidlo prebehlo, obrazovka Automation ho má v zázname a karta označí
+  **Work day** pri obede a večeri až do polnoci, aj večer doma.
+- **Cesta okolo práce vo voľný deň:** pravidlo prebehne aj vtedy, ak je telefón v tej chvíli
+  v oblasti. Pred potvrdením ťukni na karte na **Day off**.
 
 Pre vývojárov: `MealDoseRules.day`, `MealDay`, `DoseSlot`. Kľúče: `autoISF_meal_dose_days`,
 `autoISF_meal_dose_lunch_off`, `autoISF_meal_dose_dinner_off` a `autoISF_meal_dose_work_day_at`
