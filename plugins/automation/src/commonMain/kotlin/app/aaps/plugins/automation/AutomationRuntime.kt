@@ -730,6 +730,7 @@ class AutomationRuntime(
             actionFactory.actionSendSMS(),
             actionFactory.actionSMBChange(),
             actionFactory.actionSmoothingChange(),
+            actionFactory.actionMealDoseWorkDay(),
             actionFactory.actionRunScene(),
             actionFactory.actionEnableScene(),
             actionFactory.actionDisableScene()

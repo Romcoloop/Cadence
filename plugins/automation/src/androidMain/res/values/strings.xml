@@ -152,6 +152,7 @@
     <string name="automation_log_entry" comment="One line of the automation run log. %1$s=time, %2$s=a symbol for success or failure, %3$s=rule name (bold), %4$s=what the action did, %5$s=its result. Example: 21:15 ☺ Night low: Start temp target: 8.0mmol/L@60 min(Automation): OK">%1$s %2$s %3$s: %4$s: %5$s</string>
     <!--    SMB mode-->
     <string name="changeSmbState">Enable/disable SMB</string>
+    <string name="meal_dose_work_day" comment="Name of an action. It tells the meal dose of AutoISF that today is a day on which the user works">Work day for the meal dose</string>
     <string name="changeSmbTo">Change SMB to %1$s</string>
     <string name="newSmbMode">New SMB mode:</string>
     <string name="on">ON</string>
