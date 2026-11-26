@@ -1,7 +1,7 @@
 # AutoISF fork: blended BG, the tuning card and easy tuning
 
 Cadence, a build of AndroidAPS (github.com/Romcoloop/Cadence), changes the **OpenAPS AutoISF** plugin in
-five places. Everything else is upstream AndroidAPS.
+six places. Everything else is upstream AndroidAPS.
 
 | What | Where in the app | Off means |
 |---|---|---|
@@ -10,6 +10,7 @@ five places. Everything else is upstream AndroidAPS.
 | 3. Steps and activity | AutoISF settings → Steps and activity | all 5 switches off = as upstream |
 | 4. SMB always with any sensor | AutoISF settings → SMB always with any sensor | switch off = as upstream |
 | 5. Easy tuning: two sliders instead of the 15 numbers | AutoISF plugin settings → Easy tuning | switch off = the full settings are used |
+| 6. Meal dose: the "Eating" button with a dose for each main meal (new, branch `meal-dose`) | AutoISF settings → Meal dose, and a card on the AutoISF plugin screen | switch off = as upstream |
 
 All of it is in the branch `main`. **Install builds from `main`.**
 Build: GitHub Actions workflow "AutoISF APK" (phone and wear APK; `runTests = true` runs the APS unit
@@ -157,10 +158,9 @@ maxSMBBasalMinutes 30, UAM 30, target 6.2 mmol/l, ISF 2.27 mmol/l/U, CR 12 g/U.
 
 1. Night metrics in the analysis: lowest BG, the course 23:00 → 03:00 → morning, and a clear line
    between "the basal in the profile is wrong" and "an AutoISF value should change".
-2. Suggestions from a small rule table (peak, time to peak, lows early / late), with history and
-   "Undo".
-3. Automatic small changes with hard limits in code, after enough meals (3 of the last 5), with a
-   global off switch.
+2. Meal dose (chapter 9): after its suggestions have proven right for some weeks, an own switch
+   that lets the app apply them by itself, with hard limits in code.
+3. Meal dose: the "Eating" button on the main screen and on the watch.
 4. Optional "Explain with Claude": the app sends only the summary and the suggestion, never raw logs,
    and the model never decides a dose.
 5. Later ideas: steps and heart rate from the watch as an activity signal (log first, act later),
@@ -367,3 +367,105 @@ Fixed, no slider changes them:
 For developers: `AutoIsfEasy.kt` (the table), `AutoIsfValues.kt` (the one place that reads the 15
 numbers: table or settings), keys `autoISF_easy_mode`, `autoISF_easy_rise`, `autoISF_easy_plateau`,
 the rule `AutoIsfVisibility.FULL_SETTINGS` in `core/keys` that hides the full settings.
+
+## 9. Meal dose
+
+A dose of insulin for each main meal, given at the start of the meal with one button, and a
+suggestion for that dose from your meals so far. It is off by default, and off means nothing of this
+chapter is active.
+
+> **Status:** new, in the branch `meal-dose`. It was not yet tested on a phone with a pump.
+
+**Where:** settings of the OpenAPS AutoISF plugin → **Meal dose**: the switch, and one dose each for a
+usual breakfast, lunch and dinner (0 to 10 U, 0 = no dose). With the switch on, the AutoISF plugin
+screen shows the card **Meal dose**. AAPS Simple mode hides the settings, and in Simple mode the meal
+dose is off.
+
+### 9.1 The Eating button
+
+1. Pick the meal and the size. The card marks the meal the clock points to (breakfast before 10:30,
+   lunch before 15:30, then dinner). The size is **Less** (dose × 0.7), **Usual** or **More**
+   (dose × 1.3).
+2. Tap **Eating**. A dialog shows the dose and what will happen. Nothing is given before you confirm.
+3. After you confirm, one of two things happens:
+    - Glucose is at or above target and does not fall: the dose goes to the pump at once, as a
+      normal bolus.
+    - Else the dose **waits**. It is checked after every loop run and given as soon as glucose
+      allows it, for 60 minutes at most. After that it is dropped. The card shows the waiting dose
+      and the button **Cancel the dose**.
+
+| The dose waits when | Detail |
+|---|---|
+| there is no fresh glucose reading | the newest one is older than 10 minutes, or there is no profile |
+| glucose is below target | the temp target if one runs, else the target of the profile |
+| glucose is falling | the last 5 minute change is below −0.1 mmol/l (−2 mg/dl) |
+| you moved a short time ago | the step rules of chapter 6 slowed the loop down in the last 10 minutes |
+| the pump is busy | a bolus is in the queue, or an SMB is being given |
+| the loop may not bolus | only for a dose that waited: the loop is not closed, or SMBs are not allowed |
+
+Rules to know:
+
+- **While a dose waits, the loop gives no SMB.** The AutoISF output shows the line
+  `meal dose waits for glucose: no SMB`. Temp basals go on. An SMB would be worked out without the
+  dose that is about to come.
+- A dose that waited is given by the app without a second question. For that the loop must be closed
+  and SMBs allowed, as for an SMB. A dose you confirm this moment is a bolus by hand and needs no
+  closed loop.
+- A dose is never given twice: it is taken out of the store before it goes to the pump. If AAPS or
+  the pump refuses it, it is **not** tried again. The card tells you. A dose you confirmed this
+  moment and AAPS refused at once (pump disconnected, for example) can be tapped again.
+- The check that gives a waiting dose runs after a loop run. Opening the card never starts a bolus.
+- Limits: 10 U in code, the max bolus of AAPS, and the limits of the pump.
+- A new meal can be started 90 minutes after the last one, not earlier.
+- The bolus is in the treatments with a note like `Meal dose: Lunch (Usual)`. No carbs are entered.
+- With dose 0 the meal is only noted. Noted meals are used for the first suggestion, see 9.2.
+- "Cancel the dose" also drops the meal: it is taken as not eaten.
+
+### 9.2 The suggestion
+
+Each meal is kept with what happened in the **4 hours** after the button. From that the app works
+out how much insulin the meal **needed**, which is the insulin that would have brought glucose back
+to where it started:
+
+```
+need = insulin given in the 4 hours (all boluses, plus basal above the profile, minus basal held back)
+     + IOB at the start - IOB at the end
+     + (glucose at the end - glucose at the start) / ISF of the profile
+```
+
+A meal is **used** for the dose when all of this holds: the size was Usual; glucose did not go below
+3.9 mmol/l (70 mg/dl); the step rules did not slow the loop down; no other meal was started in the
+4 hours; the glucose readings have no gap longer than 30 minutes; the need is between 0 and 50 U.
+
+| Case | Suggestion |
+|---|---|
+| Glucose went below 3.9 mmol/l after one of the last 3 meals with the dose of now, and the dose was given | 20 % less, at once |
+| Fewer than 5 usable meals | none; the card shows "3 of 5 usual meals for a suggestion" |
+| 5 or more usable meals (the newest 7 count) | the aim is 60 % of the middle need (median), but never more than the smallest need of these meals |
+| – the dose is below the aim | up by at most 10 % in one step, and only after 3 usable meals with the dose of now |
+| – the dose is above the aim | down by at most 20 % in one step |
+| – no dose is set | a first dose: half of the aim |
+
+Doses are whole steps of 0.05 U. A suggestion is only shown, with the reason. **Apply** asks once
+more and writes the dose to the settings. **Back to …** puts back the dose before the last Apply.
+The meals are kept on the phone only (the newest 60) and are not written into a settings export.
+
+**Read this before you use it:**
+
+- The numbers (60 %, 10 %, 20 %, the 4 hours, the sizes 0.7 and 1.3) are a careful first guess.
+  Nobody has tested them as a dosing for you.
+- The app does not know what you eat. It learns your **usual** meal. For a small meal take "Less",
+  or do not use the button. If you tap Eating and then do not eat, you have a bolus without food.
+- The need is worked out with the basal and the ISF of your profile. If they are wrong, the need is
+  wrong too.
+- A careful start: leave the dose at 0 and tap Eating at every main meal. After 5 usable meals the
+  card suggests a first dose.
+
+For developers: package `openAPSAutoISF/mealDose`. `MealDoseRules.kt` (when a dose may be given, the
+need, the suggestion), `MealDoseEngine.kt` (the flow, behind the interface `MealDosePorts`),
+`MealDose.kt` (the app side), `MealDoseCodec.kt` (the store as text). Keys:
+`autoISF_meal_dose_enabled`, `autoISF_meal_dose_breakfast`, `autoISF_meal_dose_lunch`,
+`autoISF_meal_dose_dinner`; stores, not exported: `autoISF_meal_dose_meals`,
+`autoISF_meal_dose_waiting`, `autoISF_meal_dose_undo`. The loop is touched in two places of
+`OpenAPSAutoISFPlugin.invoke`: `mealDose.holdsSmb` and `mealDose.afterRun`. Tests:
+`MealDoseRulesTest`, `MealDoseCodecTest`, `MealDoseEngineTest` in `commonTest`.

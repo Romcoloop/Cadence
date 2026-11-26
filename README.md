@@ -7,6 +7,9 @@ its own.
 
 * **Manual:** [docs/autoisf-fork.md](https://github.com/Romcoloop/Cadence/blob/main/docs/autoisf-fork.md)
   (English) · [docs/autoisf-fork.sk.md](https://github.com/Romcoloop/Cadence/blob/main/docs/autoisf-fork.sk.md) (slovensky)
+* **New, in the branch `meal-dose`, not yet tested on a phone:** the **meal dose**, an "Eating" button
+  with a dose for each main meal and a suggestion for that dose (off by default) - see chapter 9 of
+  the manual.
 * **Branch to build and install:** `main` (workflow "AutoISF APK" under Actions). It also has step
   counting with the phone and three step rules from OpenAPS AIMI (sport guard, SMB spacing after
   activity, effort protection), all off by default - see chapter 6 of the manual.

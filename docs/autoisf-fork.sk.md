@@ -1,6 +1,6 @@
 # AutoISF fork: blended BG, ladiaca karta a Easy tuning
 
-Cadence, zostavenie AndroidAPS (github.com/Romcoloop/Cadence), mení plugin **OpenAPS AutoISF** na piatich
+Cadence, zostavenie AndroidAPS (github.com/Romcoloop/Cadence), mení plugin **OpenAPS AutoISF** na šiestich
 miestach. Všetko ostatné je upstream AndroidAPS.
 
 | Čo | Kde v appke | Vypnuté znamená |
@@ -10,6 +10,7 @@ miestach. Všetko ostatné je upstream AndroidAPS.
 | 3. Kroky a aktivita | AutoISF settings → Steps and activity | všetkých 5 prepínačov vypnutých = ako upstream |
 | 4. SMB vždy s akýmkoľvek senzorom | AutoISF settings → SMB always with any sensor | prepínač vypnutý = ako upstream |
 | 5. Easy tuning: dva posuvníky namiesto 15 čísel | nastavenia pluginu AutoISF → Easy tuning | prepínač vypnutý = platí plné nastavenie |
+| 6. Dávka pri jedle: tlačidlo „Eating“ s dávkou pre každé hlavné jedlo (nové, vetva `meal-dose`) | AutoISF settings → Meal dose a karta na obrazovke pluginu AutoISF | prepínač vypnutý = ako upstream |
 
 Všetko je vo vetve `main`. **Inštaluj buildy z `main`.**
 Build: GitHub Actions workflow „AutoISF APK“ (APK pre telefón aj hodinky; `runTests = true` najprv
@@ -158,10 +159,9 @@ maxSMBBasalMinutes 30, UAM 30, cieľ 6,2 mmol/l, ISF 2,27 mmol/l/U, CR 12 g/U.
 
 1. Nočné metriky v analýze: minimum BG, priebeh 23:00 → 03:00 → ráno a jasná hranica medzi „zlý bazál
    v profile“ a „treba zmeniť hodnotu AutoISF“.
-2. Návrhy z malej tabuľky pravidiel (vrchol, čas do vrcholu, hypo skoro / neskoro), s históriou
-   a „Vrátiť“.
-3. Automatické malé zmeny s tvrdými stropmi v kóde, po dostatočnom počte jedál (3 z posledných 5),
-   s globálnym vypínačom.
+2. Dávka pri jedle (kapitola 9): keď jej návrhy pár týždňov sedia, vlastný prepínač, ktorým ich
+   appka použije sama, s tvrdými stropmi v kóde.
+3. Dávka pri jedle: tlačidlo „Eating“ na hlavnej obrazovke a v hodinkách.
 4. Voliteľné „Vysvetli cez Claude“: appka pošle len zhrnutie a návrh, nikdy surové logy, a model nikdy
    nerozhoduje o dávke.
 5. Tep z hodiniek ako druhý signál aktivity (kroky už sú v kapitole 6), ručný režim
@@ -366,3 +366,97 @@ Pevné, žiadny posuvník ich nemení:
 Pre vývojárov: `AutoIsfEasy.kt` (tabuľka), `AutoIsfValues.kt` (jediné miesto, ktoré číta 15 čísel:
 tabuľka alebo nastavenia), kľúče `autoISF_easy_mode`, `autoISF_easy_rise`, `autoISF_easy_plateau`,
 pravidlo `AutoIsfVisibility.FULL_SETTINGS` v `core/keys`, ktoré skrýva plné nastavenia.
+
+## 9. Dávka pri jedle (Meal dose)
+
+Dávka inzulínu pre každé hlavné jedlo, podaná na začiatku jedla jedným tlačidlom, a návrh tejto dávky
+z tvojich doterajších jedál. Predvolene je vypnutá a vypnuté znamená, že nič z tejto kapitoly nebeží.
+
+> **Stav:** nové, vo vetve `meal-dose`. Na telefóne s pumpou to ešte nebolo odskúšané.
+
+**Kde:** nastavenia pluginu OpenAPS AutoISF → **Meal dose**: prepínač a po jednej dávke pre obvyklé
+raňajky, obed a večeru (0 až 10 U, 0 = bez dávky). So zapnutým prepínačom je na obrazovke pluginu
+AutoISF karta **Meal dose**. Simple mode AAPS nastavenia skrýva a dávka pri jedle je v ňom vypnutá.
+
+### 9.1 Tlačidlo Eating
+
+1. Vyber jedlo a veľkosť. Karta označí jedlo podľa hodín (raňajky do 10:30, obed do 15:30, potom
+   večera). Veľkosť je **Less** (dávka × 0,7), **Usual** alebo **More** (dávka × 1,3).
+2. Ťukni na **Eating**. Okno ukáže dávku a čo sa stane. Pred potvrdením sa nič nepodá.
+3. Po potvrdení nastane jedno z dvoch:
+    - Glykémia je na cieli alebo nad ním a neklesá: dávka ide hneď do pumpy ako bežný bolus.
+    - Inak dávka **čaká**. Kontroluje sa po každom behu loopu a podá sa, len čo to glykémia dovolí,
+      najviac 60 minút. Potom sa zahodí. Karta ukazuje čakajúcu dávku a tlačidlo **Cancel the dose**.
+
+| Dávka čaká, keď | Detail |
+|---|---|
+| chýba čerstvá glykémia | posledná je staršia než 10 minút, alebo chýba profil |
+| glykémia je pod cieľom | dočasný cieľ, ak beží, inak cieľ z profilu |
+| glykémia klesá | posledná zmena za 5 minút je pod −0,1 mmol/l (−2 mg/dl) |
+| pred chvíľou si sa hýbal | pravidlá krokov z kapitoly 6 brzdili loop v posledných 10 minútach |
+| pumpa je zaneprázdnená | bolus je vo fronte, alebo sa práve podáva SMB |
+| loop nesmie dávať bolus | len pri dávke, ktorá čakala: loop nie je uzavretý, alebo SMB nie sú povolené |
+
+Čo treba vedieť:
+
+- **Kým dávka čaká, loop nedáva SMB.** Vo výstupe AutoISF je riadok
+  `meal dose waits for glucose: no SMB`. Dočasné bazály idú ďalej. SMB by sa počítalo bez dávky,
+  ktorá má o chvíľu prísť.
+- Dávku, ktorá čakala, podá appka bez ďalšej otázky. Loop pri tom musí byť uzavretý a SMB povolené,
+  ako pri SMB. Dávka, ktorú potvrdíš práve teraz, je ručný bolus a uzavretý loop nepotrebuje.
+- Dávka sa nikdy nepodá dvakrát: z pamäte sa vyberie skôr, než ide do pumpy. Ak ju AAPS alebo pumpa
+  odmietne, **neskúša** sa znova. Karta ti to napíše. Dávku, ktorú si práve potvrdil a AAPS ju hneď
+  odmietol (napríklad odpojená pumpa), môžeš ťuknúť znova.
+- Kontrola, ktorá podá čakajúcu dávku, beží po behu loopu. Otvorenie karty bolus nikdy nespustí.
+- Stropy: 10 U v kóde, max bolus z AAPS a limity pumpy.
+- Ďalšie jedlo sa dá začať najskôr 90 minút po predošlom.
+- Bolus je v ošetreniach s poznámkou typu `Meal dose: Lunch (Usual)`. Sacharidy sa nezadávajú.
+- Pri dávke 0 sa jedlo len zaznamená. Zaznamenané jedlá slúžia na prvý návrh, pozri 9.2.
+- „Cancel the dose“ zahodí aj jedlo: berie sa ako nezjedené.
+
+### 9.2 Návrh dávky
+
+Ku každému jedlu sa uloží, čo sa dialo **4 hodiny** po stlačení. Z toho appka vypočíta, koľko inzulínu
+jedlo **potrebovalo**, teda inzulín, ktorý by glykémiu vrátil tam, kde začala:
+
+```
+potreba = inzulín podaný za 4 hodiny (všetky bolusy, plus bazál nad profil, mínus ubratý bazál)
+        + IOB na začiatku - IOB na konci
+        + (glykémia na konci - glykémia na začiatku) / ISF z profilu
+```
+
+Jedlo sa na dávku **použije**, keď platí všetko: veľkosť bola Usual; glykémia neklesla pod
+3,9 mmol/l (70 mg/dl); pravidlá krokov loop nebrzdili; do 4 hodín nezačalo ďalšie jedlo; v glykémiách
+nie je medzera dlhšia než 30 minút; potreba je medzi 0 a 50 U.
+
+| Prípad | Návrh |
+|---|---|
+| Glykémia klesla pod 3,9 mmol/l po jednom z posledných 3 jedál s terajšou dávkou a dávka bola podaná | o 20 % menej, hneď |
+| Menej než 5 použiteľných jedál | žiadny; karta píše „3 of 5 usual meals for a suggestion“ |
+| 5 a viac použiteľných jedál (ráta sa 7 najnovších) | cieľ je 60 % strednej potreby (medián), ale nikdy viac než najmenšia potreba z týchto jedál |
+| – dávka je pod cieľom | hore najviac o 10 % na krok, a až po 3 použiteľných jedlách s terajšou dávkou |
+| – dávka je nad cieľom | dole najviac o 20 % na krok |
+| – dávka nie je nastavená | prvá dávka: polovica cieľa |
+
+Dávky sú v krokoch po 0,05 U. Návrh sa len zobrazí, aj s dôvodom. **Apply** sa ešte raz spýta
+a zapíše dávku do nastavení. **Back to …** vráti dávku spred posledného Apply. Jedlá ostávajú len
+v telefóne (60 najnovších) a do exportu nastavení sa nezapisujú.
+
+**Prečítaj si pred použitím:**
+
+- Čísla (60 %, 10 %, 20 %, 4 hodiny, veľkosti 0,7 a 1,3) sú opatrný prvý odhad. Nikto ich neoveril
+  ako dávkovanie pre teba.
+- Appka nevie, čo ješ. Učí sa tvoje **obvyklé** jedlo. Pri malom jedle zvoľ „Less“ alebo tlačidlo
+  nepoužívaj. Ak ťukneš na Eating a potom neješ, máš bolus bez jedla.
+- Potreba sa počíta s bazálom a ISF z tvojho profilu. Ak nesedia, nesedí ani potreba.
+- Opatrný začiatok: nechaj dávku na 0 a pri každom hlavnom jedle ťukni na Eating. Po 5 použiteľných
+  jedlách karta navrhne prvú dávku.
+
+Pre vývojárov: balík `openAPSAutoISF/mealDose`. `MealDoseRules.kt` (kedy sa dávka smie podať, potreba,
+návrh), `MealDoseEngine.kt` (priebeh, za rozhraním `MealDosePorts`), `MealDose.kt` (strana appky),
+`MealDoseCodec.kt` (pamäť ako text). Kľúče: `autoISF_meal_dose_enabled`,
+`autoISF_meal_dose_breakfast`, `autoISF_meal_dose_lunch`, `autoISF_meal_dose_dinner`; pamäť, ktorá sa
+neexportuje: `autoISF_meal_dose_meals`, `autoISF_meal_dose_waiting`, `autoISF_meal_dose_undo`. Do
+loopu sa zasahuje na dvoch miestach v `OpenAPSAutoISFPlugin.invoke`: `mealDose.holdsSmb`
+a `mealDose.afterRun`. Testy: `MealDoseRulesTest`, `MealDoseCodecTest`, `MealDoseEngineTest`
+v `commonTest`.
