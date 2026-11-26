@@ -91,6 +91,13 @@ autoISF_easy_mode|BooleanKey|true
 autoISF_easy_plateau|IntKey|true
 autoISF_easy_rise|IntKey|true
 autoISF_max|DoubleKey|true
+autoISF_meal_dose_breakfast|DoubleKey|true
+autoISF_meal_dose_dinner|DoubleKey|true
+autoISF_meal_dose_enabled|BooleanKey|true
+autoISF_meal_dose_lunch|DoubleKey|true
+autoISF_meal_dose_meals|StringNonKey|false
+autoISF_meal_dose_undo|StringNonKey|false
+autoISF_meal_dose_waiting|StringNonKey|false
 autoISF_min|DoubleKey|true
 autoISF_steps_effort_protection|BooleanKey|true
 autoISF_steps_guard_steps_30|IntKey|true

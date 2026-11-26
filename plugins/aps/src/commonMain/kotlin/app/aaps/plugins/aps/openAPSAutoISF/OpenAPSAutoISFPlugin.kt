@@ -58,6 +58,7 @@ import app.aaps.plugins.aps.events.EventOpenAPSUpdateGui
 import app.aaps.plugins.aps.events.EventResetOpenAPSGui
 import app.aaps.plugins.aps.keys.ApsIntentKey
 import app.aaps.plugins.aps.openAPSAutoISF.logAnalysis.AutoIsfLogAnalysis
+import app.aaps.plugins.aps.openAPSAutoISF.mealDose.MealDose
 import app.aaps.plugins.aps.openAPSAutoISF.steps.AutoIsfSteps
 import app.aaps.plugins.aps.openAPSAutoISF.steps.PhoneStepCounter
 import dev.zacsweers.metro.AppScope
@@ -106,7 +107,8 @@ open class OpenAPSAutoISFPlugin(
     private val apsResultProvider: () -> APSResult,
     private val ch: ConcentrationHelper,
     private val autoIsfLogAnalysis: AutoIsfLogAnalysis,
-    private val phoneStepCounter: PhoneStepCounter
+    private val phoneStepCounter: PhoneStepCounter,
+    private val mealDose: MealDose
 ) : PluginBaseWithPreferences(
     PluginDescription()
         .mainType(PluginType.APS)
@@ -116,7 +118,8 @@ open class OpenAPSAutoISFPlugin(
                 rxBus = rxBus,
                 rh = rh,
                 dateUtil = dateUtil,
-                logAnalysis = autoIsfLogAnalysis.takeIf { it.available }
+                logAnalysis = autoIsfLogAnalysis.takeIf { it.available },
+                mealDose = mealDose.takeIf { it.available }
             )
         }
         .icon(IcPluginOpenAPS)
@@ -287,11 +290,16 @@ open class OpenAPSAutoISFPlugin(
         val mealData = iobCobCalculator.getMealDataWithWaitingForCalculationFinish()
         val iobData = iobArray[0]
         val profile_percentage = if (profile is ProfileSealed.EPS) profile.value.originalPercentage else 100
-        val microBolusAllowed = constraintsChecker.isSMBModeEnabled(ConstraintObject(tempBasalFallback.not(), aapsLogger)).also { inputConstraints.copyReasons(it) }.value()
+        // Meal dose: while a dose the user confirmed waits for glucose, no SMB is given. The SMB would be
+        // worked out without the dose that is about to come. The wait ends by itself, see MealDose.holdsSmb.
+        val mealDoseWaits = mealDose.holdsSmb(now)
+        val smbModeEnabled = constraintsChecker.isSMBModeEnabled(ConstraintObject(tempBasalFallback.not(), aapsLogger)).also { inputConstraints.copyReasons(it) }.value()
+        val microBolusAllowed = smbModeEnabled && !mealDoseWaits
 
         if (autoIsfMode) {
             consoleError = mutableListOf()
             consoleLog = mutableListOf()
+            if (mealDoseWaits) consoleError.add("meal dose waits for glucose: no SMB")
             variableSensitivity = autoISF(profile)
         }
         val oapsProfile = OapsProfileAutoIsf(
@@ -452,6 +460,10 @@ open class OpenAPSAutoISFPlugin(
             aapsLogger.debug(LTag.APS, "Result: $it")
             rxBus.send(EventAPSCalculationFinished())
         }
+
+        // Meal dose: gives a waiting dose when glucose allows it now, and closes meals whose time is over.
+        // A meal in which the step rules slowed the loop down is not used to learn the dose.
+        mealDose.afterRun(now, activity = stepsActivity.sportGuard || stepsActivity.basalFactor < 1.0)
 
         rxBus.send(EventOpenAPSUpdateGui())
     }
@@ -1000,6 +1012,17 @@ open class OpenAPSAutoISFPlugin(
                     DoubleKey.ApsAutoIsfSmbDeliveryRatioBgRange,
                     DoubleKey.ApsAutoIsfSmbMaxRangeExtension,
                     BooleanKey.ApsAutoIsfSmbOnEvenTarget
+                )
+            ),
+            PreferenceSubScreenDef(
+                key = "auto_isf_meal_dose",
+                title = ApsStrings.autoisf_meal_dose,
+                summary = ApsStrings.autoisf_meal_dose_summary,
+                items = listOf(
+                    BooleanKey.ApsAutoIsfMealDose,
+                    DoubleKey.ApsAutoIsfMealDoseBreakfast,
+                    DoubleKey.ApsAutoIsfMealDoseLunch,
+                    DoubleKey.ApsAutoIsfMealDoseDinner
                 )
             ),
             PreferenceSubScreenDef(

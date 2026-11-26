@@ -227,6 +227,19 @@ enum class BooleanKey(
         defaultedBySM = true,
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
     ),
+    /**
+     * Meal dose: the card with the "Eating" button on the AutoISF screen. The button gives the dose of
+     * the meal ([DoubleKey.ApsAutoIsfMealDoseBreakfast], [DoubleKey.ApsAutoIsfMealDoseLunch],
+     * [DoubleKey.ApsAutoIsfMealDoseDinner]) after the user confirms it.
+     */
+    ApsAutoIsfMealDose(
+        "autoISF_meal_dose_enabled",
+        false,
+        KeysStrings.pref_title_autoisf_meal_dose,
+        KeysStrings.pref_summary_autoisf_meal_dose,
+        defaultedBySM = true,
+        sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
+    ),
     /** On: the step rules use only the phone's own step sensor (stored like a watch would). Off: only the watch. Needs the activity permission. */
     ApsAutoIsfStepsPhoneSource(
         "autoISF_steps_phone_source",

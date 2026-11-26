@@ -389,6 +389,12 @@
     <string name="pref_summary_autoisf_easy_rise">How hard to act while glucose climbs. Left is milder, right is harder.</string>
     <string name="pref_title_autoisf_easy_plateau">Plateau</string>
     <string name="pref_summary_autoisf_easy_plateau">How hard to act while glucose stays high. Left is milder, right is harder.</string>
+    <string name="pref_title_autoisf_meal_dose">Meal dose</string>
+    <string name="pref_summary_autoisf_meal_dose">Shows the card with the Eating button on the AutoISF screen. The button gives the dose of the meal after you confirm it. The dose is given when glucose is at or above target and does not fall.</string>
+    <string name="pref_title_autoisf_meal_dose_breakfast">Dose for a usual breakfast</string>
+    <string name="pref_title_autoisf_meal_dose_lunch">Dose for a usual lunch</string>
+    <string name="pref_title_autoisf_meal_dose_dinner">Dose for a usual dinner</string>
+    <string name="pref_summary_autoisf_meal_dose_value">Insulin given at the start of this meal. 0 gives no dose: the meal is only noted, so a dose can be suggested later. The max bolus of AAPS also limits it.</string>
     <string name="pref_title_autoisf_steps_phone_source">Use the phone as step source</string>
     <string name="pref_summary_autoisf_steps_phone_source">On: the step rules use only the steps counted by the phone (needs the Physical activity permission). Off: they use only the steps sent by your watch. The two are never mixed. The phone also stores its steps, so the automation trigger "Steps count" works without a watch. The loop log line "steps (phone)" or "steps (watch)" shows which source was used.</string>
     <string name="pref_title_autoisf_steps_sport_guard">Sport guard</string>

@@ -167,4 +167,53 @@
     <string name="autoisf_log_easy_tuning">Easy tuning is on, so the loop uses the values of the two sliders and no suggestion is made. Move a slider, or switch easy tuning off to change each value.</string>
     <string name="autoisf_log_changed_meanwhile">This setting was changed after the analysis. Nothing was saved. Run the analysis again.</string>
 
+    <!--    autoISF meal dose -->
+    <string name="autoisf_meal_dose">Meal dose</string>
+    <string name="autoisf_meal_dose_summary">The Eating button for the three main meals, with a dose that is given at the start of the meal</string>
+    <string name="autoisf_meal_dose_info" comment="%1$d=minutes a dose waits at most. Example: 60">Tap Eating when you start a main meal. The dose of the meal is given when glucose is at or above target and does not fall. If not, it waits for %1$d minutes at most. After some meals the card suggests a dose. Nothing is changed without you.</string>
+    <string name="autoisf_meal_breakfast">Breakfast</string>
+    <string name="autoisf_meal_lunch">Lunch</string>
+    <string name="autoisf_meal_dinner">Dinner</string>
+    <string name="autoisf_meal_size_less" comment="Size of a meal next to the usual one: less food than usual">Less</string>
+    <string name="autoisf_meal_size_usual" comment="Size of a meal: as much food as usual">Usual</string>
+    <string name="autoisf_meal_size_more" comment="Size of a meal next to the usual one: more food than usual">More</string>
+    <string name="autoisf_meal_eating" comment="Button the user taps when a meal starts">Eating</string>
+    <string name="autoisf_meal_note" comment="Note stored with the bolus. %1$s=name of the meal, %2$s=size of the meal. Example: Meal dose: Lunch (Usual)">Meal dose: %1$s (%2$s)</string>
+    <string name="autoisf_meal_dose_line" comment="%1$s=name of the meal, %2$s=size of the meal, %3$s=dose with unit. Example: Lunch, Usual: 2.20 U">%1$s, %2$s: %3$s</string>
+    <string name="autoisf_meal_no_dose_line" comment="%1$s=name of the meal. Example: Lunch">%1$s: no dose is set. The meal is only noted.</string>
+    <string name="autoisf_meal_confirm_now" comment="%1$s=dose with unit, %2$s=name of the meal, %3$s=glucose with unit, %4$s=IOB with unit. Example: Give 2.20 U for Lunch now? Glucose 6.8 mmol/l, IOB 0.35 U.">Give %1$s for %2$s now?\nGlucose %3$s, IOB %4$s.</string>
+    <string name="autoisf_meal_confirm_wait" comment="%1$s=why the dose waits, a full sentence, %2$s=dose with unit, %3$s=name of the meal, %4$d=minutes. Example: Glucose is below target. 2.20 U for Lunch is given when ...">%1$s\n%2$s for %3$s is given when glucose is at or above target and does not fall. It waits for %4$d minutes at most. While it waits, the loop gives no SMB.</string>
+    <string name="autoisf_meal_confirm_note" comment="%1$s=name of the meal. Example: Lunch">No dose is set for %1$s. Note the meal without a dose? Noted meals are used to suggest a dose later.</string>
+    <string name="autoisf_meal_hold_no_glucose">There is no fresh glucose reading.</string>
+    <string name="autoisf_meal_hold_below_target">Glucose is below target.</string>
+    <string name="autoisf_meal_hold_falling">Glucose is falling.</string>
+    <string name="autoisf_meal_hold_moving">You moved a short time ago.</string>
+    <string name="autoisf_meal_hold_loop">The loop is not closed, or it may not give SMBs.</string>
+    <string name="autoisf_meal_hold_pump">The pump is busy with another bolus.</string>
+    <string name="autoisf_meal_refused_off">Meal dose is switched off in the settings.</string>
+    <string name="autoisf_meal_refused_waits">A meal dose waits already. Cancel it first.</string>
+    <string name="autoisf_meal_refused_too_soon" comment="%1$d=minutes since the last meal was started, %2$d=minutes that must pass. Example: 12, 90">The last meal was started %1$d minutes ago. A new one can be started after %2$d minutes.</string>
+    <string name="autoisf_meal_given" comment="%1$s=dose with unit. Example: 2.20 U">%1$s was sent to the pump.</string>
+    <string name="autoisf_meal_noted">The meal is noted.</string>
+    <string name="autoisf_meal_failed" comment="%1$s=the reason AAPS gave">The dose was not given: %1$s</string>
+    <string name="autoisf_meal_waiting" comment="%1$s=dose with unit, %2$s=name of the meal, %3$s=time of day, %4$s=why the dose waits, a full sentence. Example: 2.20 U for Lunch waits until 12:45. Glucose is below target.">%1$s for %2$s waits until %3$s. %4$s</string>
+    <string name="autoisf_meal_cancel">Cancel the dose</string>
+    <string name="autoisf_meal_cancelled">The dose was cancelled. The meal is not noted.</string>
+    <string name="autoisf_meal_no_dose">no dose</string>
+    <string name="autoisf_meal_meals_noted" comment="%1$d=meals that can be used so far, %2$d=meals needed. Example: 3 of 5 usual meals for a suggestion">%1$d of %2$d usual meals for a suggestion</string>
+    <string name="autoisf_meal_last" comment="The last meal of this kind. %1$s=date, %2$s=highest glucose with unit, %3$s=lowest glucose with unit, %4$s=insulin with unit. Example: Last: 25.11., peak 9.8 mmol/l, lowest 5.1 mmol/l, needed 6.40 U">Last: %1$s, peak %2$s, lowest %3$s, needed %4$s</string>
+    <string name="autoisf_meal_last_not_used" comment="The last meal of this kind, which is not used for a suggestion. %1$s=date, %2$s=highest glucose with unit, %3$s=lowest glucose with unit, %4$s=why not. Example: Last: 25.11., peak 9.8 mmol/l, lowest 5.1 mmol/l. Not used: movement">Last: %1$s, peak %2$s, lowest %3$s. Not used: %4$s</string>
+    <string name="autoisf_meal_excluded_activity" comment="Why a meal is not used, after the words Not used:">movement</string>
+    <string name="autoisf_meal_excluded_next_meal" comment="Why a meal is not used, after the words Not used:">another meal followed</string>
+    <string name="autoisf_meal_excluded_no_data" comment="Why a meal is not used, after the words Not used:">glucose or insulin data are missing</string>
+    <string name="autoisf_meal_excluded_implausible" comment="Why a meal is not used, after the words Not used:">the numbers make no sense</string>
+    <string name="autoisf_meal_reason_low" comment="%1$s=lowest glucose with unit, %2$s=date. Example: 3.4 mmol/l, 25.11.">Glucose went down to %1$s after the meal on %2$s.</string>
+    <string name="autoisf_meal_reason_higher" comment="%1$d=number of meals, %2$s=insulin with unit, %3$d=percent. Example: 5, 6.40 U, 60">The last %1$d usual meals needed about %2$s each. The dose is less than %3$d %% of that, so it can go up one step.</string>
+    <string name="autoisf_meal_reason_lower" comment="%1$d=number of meals, %2$s=insulin with unit, %3$d=percent. Example: 5, 6.40 U, 60">The last %1$d usual meals needed about %2$s each. The dose is more than %3$d %% of that, or more than the smallest of these meals needed.</string>
+    <string name="autoisf_meal_reason_first" comment="%1$d=number of meals, %2$s=insulin with unit. Example: 5, 6.40 U">The last %1$d usual meals needed about %2$s each. This is a careful first dose.</string>
+    <string name="autoisf_meal_apply_confirm" comment="%1$s=name of the meal, %2$s=dose now with unit, %3$s=new dose with unit. Example: Change the dose for Lunch from 2.00 U to 2.20 U?">Change the dose for %1$s from %2$s to %3$s? The next meal uses the new dose.</string>
+    <string name="autoisf_meal_saved">Saved. The next meal uses the new dose.</string>
+    <string name="autoisf_meal_changed_meanwhile">The dose was changed in the settings meanwhile. Nothing was saved.</string>
+    <string name="autoisf_meal_undo" comment="Button that puts the dose before the last change back. %1$s=dose with unit. Example: Back to 2.00 U">Back to %1$s</string>
+
 </resources>

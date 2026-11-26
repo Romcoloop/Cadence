@@ -390,6 +390,45 @@ enum class DoubleKey(
         unitType = UnitType.DOUBLE,
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
     ),
+    /** Meal dose for a usual breakfast, in U. 0 = no dose. The limit is the same as `MealDoseRules.MAX_DOSE`. */
+    ApsAutoIsfMealDoseBreakfast(
+        key = "autoISF_meal_dose_breakfast",
+        defaultValue = 0.0,
+        min = 0.0,
+        max = 10.0,
+        title = KeysStrings.pref_title_autoisf_meal_dose_breakfast,
+        summary = KeysStrings.pref_summary_autoisf_meal_dose_value,
+        defaultedBySM = true,
+        dependency = BooleanKey.ApsAutoIsfMealDose,
+        unitType = UnitType.INSULIN,
+        sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
+    ),
+    /** Meal dose for a usual lunch, in U. 0 = no dose. */
+    ApsAutoIsfMealDoseLunch(
+        key = "autoISF_meal_dose_lunch",
+        defaultValue = 0.0,
+        min = 0.0,
+        max = 10.0,
+        title = KeysStrings.pref_title_autoisf_meal_dose_lunch,
+        summary = KeysStrings.pref_summary_autoisf_meal_dose_value,
+        defaultedBySM = true,
+        dependency = BooleanKey.ApsAutoIsfMealDose,
+        unitType = UnitType.INSULIN,
+        sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
+    ),
+    /** Meal dose for a usual dinner, in U. 0 = no dose. */
+    ApsAutoIsfMealDoseDinner(
+        key = "autoISF_meal_dose_dinner",
+        defaultValue = 0.0,
+        min = 0.0,
+        max = 10.0,
+        title = KeysStrings.pref_title_autoisf_meal_dose_dinner,
+        summary = KeysStrings.pref_summary_autoisf_meal_dose_value,
+        defaultedBySM = true,
+        dependency = BooleanKey.ApsAutoIsfMealDose,
+        unitType = UnitType.INSULIN,
+        sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
+    ),
 
     ;
 

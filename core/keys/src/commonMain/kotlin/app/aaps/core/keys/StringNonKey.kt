@@ -61,6 +61,20 @@ enum class StringNonKey(
      * so the timer survives a restart, published on the hot channel so clients show it, never exported.
      */
     EatReminder(key = "eat_reminder", defaultValue = "", exportable = false),
+    /**
+     * Cadence, AutoISF meal dose: the meals started with the "Eating" button and what happened after
+     * them. Not exportable: a dose is suggested from these meals, and the meals of another person or
+     * another phone must not lead to a suggestion here.
+     */
+    ApsAutoIsfMealDoseMeals(key = "autoISF_meal_dose_meals", defaultValue = "", exportable = false),
+    /**
+     * Cadence, AutoISF meal dose: a dose the user confirmed that waits for glucose. Runtime state, and
+     * the one that must never arrive from a file: an imported entry would be a bolus nobody confirmed
+     * on this phone.
+     */
+    ApsAutoIsfMealDoseWaiting(key = "autoISF_meal_dose_waiting", defaultValue = "", exportable = false),
+    /** Cadence, AutoISF meal dose: the dose each meal had before its last "Apply". Belongs to the meals above. */
+    ApsAutoIsfMealDoseUndo(key = "autoISF_meal_dose_undo", defaultValue = "", exportable = false),
 
     // Whole local profile list as one JSON document: {"lastChange": <ms>, "profiles": [ … ]}.
     // One key means one atomic apply and one last-writer-wins unit, which is what makes the profile
