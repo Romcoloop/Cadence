@@ -1,6 +1,6 @@
 # AutoISF fork: blended BG, ladiaca karta a Easy tuning
 
-Cadence, zostavenie AndroidAPS (github.com/Romcoloop/Cadence), mení plugin **OpenAPS AutoISF** na šiestich
+Cadence, zostavenie AndroidAPS (github.com/Romcoloop/Cadence), mení plugin **OpenAPS AutoISF** na siedmich
 miestach. Všetko ostatné je upstream AndroidAPS.
 
 | Čo | Kde v appke | Vypnuté znamená |
@@ -11,6 +11,7 @@ miestach. Všetko ostatné je upstream AndroidAPS.
 | 4. SMB vždy s akýmkoľvek senzorom | AutoISF settings → SMB always with any sensor | prepínač vypnutý = ako upstream |
 | 5. Easy tuning: dva posuvníky namiesto 15 čísel | nastavenia pluginu AutoISF → Easy tuning | prepínač vypnutý = platí plné nastavenie |
 | 6. Dávka pri jedle: tlačidlo „Eating“ s dávkou pre každé hlavné jedlo (nové, vetva `meal-dose`) | AutoISF settings → Meal dose a karta na obrazovke pluginu AutoISF | prepínač vypnutý = ako upstream |
+| 7. Kontrola bazálu: hodiny so samotným bazálom ukážu, či bazál v profile sedí (nové, vetva `basal-check`) | AutoISF settings → Basal check a karta na obrazovke pluginu AutoISF | prepínač vypnutý = bez karty; len číta |
 
 Všetko je vo vetve `main`. **Inštaluj buildy z `main`.**
 Build: GitHub Actions workflow „AutoISF APK“ (APK pre telefón aj hodinky; `runTests = true` najprv
@@ -162,9 +163,11 @@ maxSMBBasalMinutes 30, UAM 30, cieľ 6,2 mmol/l, ISF 2,27 mmol/l/U, CR 12 g/U.
 2. Dávka pri jedle (kapitola 9): keď jej návrhy pár týždňov sedia, vlastný prepínač, ktorým ich
    appka použije sama, s tvrdými stropmi v kóde.
 3. Dávka pri jedle: tlačidlo „Eating“ na hlavnej obrazovke a v hodinkách.
-4. Voliteľné „Vysvetli cez Claude“: appka pošle len zhrnutie a návrh, nikdy surové logy, a model nikdy
+4. Kontrola bazálu (kapitola 10): keď jej čísla pár nocí sedia, tlačidlo „Apply“, ktoré zapíše
+   vybrané hodiny do profilu.
+5. Voliteľné „Vysvetli cez Claude“: appka pošle len zhrnutie a návrh, nikdy surové logy, a model nikdy
    nerozhoduje o dávke.
-5. Tep z hodiniek ako druhý signál aktivity (kroky už sú v kapitole 6), ručný režim
+6. Tep z hodiniek ako druhý signál aktivity (kroky už sú v kapitole 6), ručný režim
    stres / choroba s vlastnými 15 hodnotami.
 
 ## 5. Pre vývojárov
@@ -596,3 +599,111 @@ Pre vývojárov: `MealDoseRules.day`, `MealDay`, `DoseSlot`. Kľúče: `autoISF_
 `autoISF_meal_dose_lunch_off`, `autoISF_meal_dose_dinner_off` a `autoISF_meal_dose_work_day_at`
 (čas akcie, neexportuje sa). Akcia je `ActionMealDoseWorkDay` v `plugins/automation`. Uložené jedlá
 sú teraz vo verzii 2; verzia 1 z buildu spred tejto zmeny sa stále prečíta.
+
+## 10. Kontrola bazálu (Basal check)
+
+Karta, ktorá prejde posledné dni, nájde hodiny, v ktorých pôsobil len bazál, a pre každú hodinu
+profilu ukáže, či jej bazál sedí. Len číta: slučka ju nepoužíva a nemá tlačidlo, ktoré by menilo
+profil. Predvolene je vypnutá.
+
+> **Stav:** nové, vo vetve `basal-check`. GitHub to ešte nezostavil a na telefóne to nebolo
+> odskúšané.
+
+**Kde:** nastavenia pluginu OpenAPS AutoISF → **Basal check**: jeden prepínač. So zapnutým
+prepínačom je na obrazovke pluginu AutoISF karta **Basal check**, pod kartou analýzy. Kontrolu
+spustíš tlačidlom **Check**; sama nebeží. Simple mode AAPS nastavenie skrýva a karta je v ňom
+vypnutá.
+
+### 10.1 Ktoré hodiny sa rátajú
+
+Kontrola prejde celé hodiny (00:00 až 01:00, 01:00 až 02:00, …) posledných 7 dní. Hodina je
+**čistá**, a len vtedy sa použije, keď platí všetko z tohto:
+
+| Pravidlo | Hranica |
+|---|---|
+| žiadny bolus akéhokoľvek druhu (SMB, dávka pri jedle, ručný) v hodine a pred ňou | 3 hodiny |
+| žiadne sacharidy a žiadne jedlo spustené tlačidlom Eating v hodine a pred ňou | 4 hodiny |
+| IOB z bolusov na začiatku hodiny | najviac štvrtina hodinového bazálu |
+| žiadna glykémia pod 3,9 mmol/l (70 mg/dl) pred hodinou | 3 hodiny |
+| merania glykémie v hodine | aspoň 10, bez medzery dlhšej než 15 minút |
+| zmena glykémie v hodine | najviac 2,0 mmol/l (36 mg/dl); viac nie je bazál |
+| bazál profilu vtedy, pre túto hodinu a 3 hodiny pred ňou | rovnaký ako teraz |
+
+SMB a ručný bolus sa rátajú rovnako. Po veľkom boluse hranica na IOB čakanie predĺži sama. Pri SMB
+cez deň sú čisté hodiny hlavne v noci a veľa denných hodín nedostane žiadny výsledok.
+
+### 10.2 Čo čistá hodina hovorí
+
+Pre čistú hodinu kontrola spočíta, koľko inzulínu bazálu profilu **chýbalo**:
+
+```
+potreba = zmena glykémie v hodine / ISF z profilu
+        + inzulín, ktorý slučka dala nad profil v tej hodine
+        + IOB na začiatku hodiny - IOB na jej konci
+```
+
+Zmena glykémie je sklon priamky cez všetky merania hodiny, takže o nej nerozhodne jedno odľahlé
+meranie na kraji. Druhý a tretí riadok sú inzulín, ktorý pôsobil nad rámec profilu; keď slučka bazál
+uberala, sú záporné.
+
+Príklad: glykémia za hodinu stúpla o 0,6 mmol/l, ISF je 2,5 mmol/l na U, slučka dala 0,03 U nad
+profil a IOB kleslo z 0,10 U na 0,08 U. Potreba je 0,24 + 0,03 + 0,02 = 0,29 U: profilu v tej hodine
+chýbalo 0,29 U.
+
+**Bazál pôsobí s oneskorením.** Z bazálu podaného v jednej hodine pôsobí asi 8 % v tej istej hodine,
+31 % v nasledujúcej, 29 % a 19 % v ďalších dvoch (inzulín s vrcholom po 75 minútach a 6 hodinami
+účinku). Preto potreba čistej hodiny patrí **trom hodinám pred ňou**. Hodina profilu dostane za
+každú noc priemer potrieb troch hodín po nej a aspoň dve z tých troch musia byť čisté. Autotune
+v AAPS dáva potrebu na tri predchádzajúce hodiny rovnako.
+
+### 10.3 Návrh
+
+Pre každú hodinu profilu sa berú **dve najnovšie noci** s výsledkom, žiadna staršia než 7 dní. Karta
+ukáže obe aj s dátumom.
+
+| Dve noci | Karta povie |
+|---|---|
+| obe potrebovali viac, o vyše 5 % bazálu | zvýšiť o polovicu menšej potreby, najviac o 10 % |
+| obe potrebovali menej, o vyše 5 % bazálu | znížiť o polovicu menšej potreby, najviac o 20 % |
+| obe do 5 % bazálu | „The basal of this hour fits.“ |
+| neukazujú rovnakým smerom | „The two nights do not agree.“ Bez návrhu. |
+| je len jedna noc | zatiaľ bez návrhu |
+
+**Hypo má prednosť.** Glykémia pod 3,9 mmol/l v hodine bez bolusu 3 hodiny, bez jedla 4 hodiny
+a takmer bez IOB z bolusov je hypo na samotnom bazáli. Tri dni potom dostávajú tri hodiny pred ňou
+návrh „o 10 % menej“ a stačí na to jedna noc. 3 hodiny po hypo sa nepoužijú nikdy: cesta späť hore
+nie je bazál.
+
+**Po zmene profilu** ukazujú hodiny za zmenou starý bazál a vynechajú sa. Nový návrh pre ne potrebuje
+dve nové noci, takže medzi dvoma krokmi sú vždy dve noci.
+
+Karta vypíše len hodiny, ktoré majú za sebou noc alebo hypo, a povie, koľko hodín nevypísala.
+
+**Ak chceš návrh použiť,** hodnotu si do profilu prepíš sám: **Profile** → **Edit** → záložka
+**BAS** → zmeniť bazál danej hodiny → **Save** → **Activate**. Nový bazál platí až po **Activate**.
+Ak chceš cestu späť, profil si najprv skopíruj cez **Clone**. Susedné hodiny dostávajú návrh väčšinou
+spolu, lebo vychádzajú z tých istých čistých hodín: zmeň ich naraz. Karta potom tieto hodiny
+a hodiny okolo nich vynechá, kým nebudú dve nové noci.
+
+### 10.4 Čo nevie
+
+- **ISF.** Veľkosť potreby vychádza z ISF v profile. So zlým ISF je smer stále správny, veľkosť nie.
+  Aj preto „polovica“ a stropy 10 % a 20 %.
+- **Pohyb.** Na kroky sa nepozerá. Prechádzka v čistej hodine vyzerá ako priveľa bazálu.
+- **Jedlo, o ktorom appka nevie.** Bez sacharidov, bez bolusu a bez tlačidla Eating kontrola jedlo
+  nevidí. Neskorý snack s vypnutým SMB vyzerá ako primálo bazálu.
+- **Senzor.** Hypo z preležania senzora vyzerá ako skutočné hypo a prvý deň senzora môže byť mimo.
+- **Nezvyčajné dni.** Choroba, alkohol alebo šport deň predtým menia, čo telo potrebuje. Dve noci
+  sú málo: pred zmenou profilu si pozri dátumy na karte aj samotné noci.
+- **Profil s percentom alebo posunom.** Hodiny z takého času majú iný bazál než teraz a vynechajú
+  sa. Kým taký profil beží teraz, vynechajú sa staršie hodiny.
+- **Bloky bazálu, ktoré začínajú vnútri hodiny.** Kontrola berie bazál na začiatku každej hodiny.
+
+Čísla (3 a 4 hodiny, štvrtina, 5 %, polovica, 10 %, 20 %, dve noci, 7 dní) sú opatrný prvý odhad,
+nie overené dávkovanie.
+
+Pre vývojárov: balík `openAPSAutoISF/basalCheck` – `BasalCheckRules` (každé pravidlo a číslo),
+`BasalCheckEngine` (prechod hodinami), `BasalCheck` (strana appky), `BasalCheckViewModel`
+a `BasalCheckCard`. `InsulinHistory` drží dva súčty z histórie, ktoré majú dávka pri jedle
+a kontrola bazálu spoločné. Kľúč: `autoISF_basal_check_enabled`. Testy: `BasalCheckRulesTest`,
+`BasalCheckEngineTest`.

@@ -1,7 +1,7 @@
 # AutoISF fork: blended BG, the tuning card and easy tuning
 
 Cadence, a build of AndroidAPS (github.com/Romcoloop/Cadence), changes the **OpenAPS AutoISF** plugin in
-six places. Everything else is upstream AndroidAPS.
+seven places. Everything else is upstream AndroidAPS.
 
 | What | Where in the app | Off means |
 |---|---|---|
@@ -11,6 +11,7 @@ six places. Everything else is upstream AndroidAPS.
 | 4. SMB always with any sensor | AutoISF settings → SMB always with any sensor | switch off = as upstream |
 | 5. Easy tuning: two sliders instead of the 15 numbers | AutoISF plugin settings → Easy tuning | switch off = the full settings are used |
 | 6. Meal dose: the "Eating" button with a dose for each main meal (new, branch `meal-dose`) | AutoISF settings → Meal dose, and a card on the AutoISF plugin screen | switch off = as upstream |
+| 7. Basal check: hours with basal alone show whether the basal of the profile fits (new, branch `basal-check`) | AutoISF settings → Basal check, and a card on the AutoISF plugin screen | switch off = no card; it only reads |
 
 All of it is in the branch `main`. **Install builds from `main`.**
 Build: GitHub Actions workflow "AutoISF APK" (phone and wear APK; `runTests = true` runs the APS unit
@@ -161,9 +162,11 @@ maxSMBBasalMinutes 30, UAM 30, target 6.2 mmol/l, ISF 2.27 mmol/l/U, CR 12 g/U.
 2. Meal dose (chapter 9): after its suggestions have proven right for some weeks, an own switch
    that lets the app apply them by itself, with hard limits in code.
 3. Meal dose: the "Eating" button on the main screen and on the watch.
-4. Optional "Explain with Claude": the app sends only the summary and the suggestion, never raw logs,
+4. Basal check (chapter 10): after its numbers have proven right for some nights, an "Apply"
+   button that writes the hours you pick into the profile.
+5. Optional "Explain with Claude": the app sends only the summary and the suggestion, never raw logs,
    and the model never decides a dose.
-5. Later ideas: steps and heart rate from the watch as an activity signal (log first, act later),
+6. Later ideas: steps and heart rate from the watch as an activity signal (log first, act later),
    a manual stress / sick-day mode with its own 15 values.
 
 ## 5. For developers
@@ -606,3 +609,114 @@ For developers: `MealDoseRules.day`, `MealDay`, `DoseSlot`. Keys: `autoISF_meal_
 `autoISF_meal_dose_lunch_off`, `autoISF_meal_dose_dinner_off`, and `autoISF_meal_dose_work_day_at`
 (the time of the action, not exported). The action is `ActionMealDoseWorkDay` in `plugins/automation`.
 The stored meals are version 2 now; version 1 from a build before this is still read.
+
+## 10. Basal check
+
+A card that looks through the last days for hours in which only basal worked, and shows for each
+hour of the profile whether its basal fits. It only reads: the loop does not use it, and it has no
+button that changes the profile. It is off by default.
+
+> **Status:** new, in the branch `basal-check`. It was not yet built by GitHub and not tested on a
+> phone.
+
+**Where:** settings of the OpenAPS AutoISF plugin → **Basal check**: one switch. With the switch on,
+the AutoISF plugin screen shows the card **Basal check**, below the analysis card. Tap **Check** to
+run it; it does not run by itself. AAPS Simple mode hides the setting, and in Simple mode the card is
+off.
+
+### 10.1 Which hours count
+
+The check goes through the whole clock hours (00:00 to 01:00, 01:00 to 02:00, …) of the last 7 days.
+An hour is **quiet**, and only then used, when all of this is true:
+
+| Rule | Limit |
+|---|---|
+| no bolus of any kind (SMB, meal dose, by hand) in the hour and before it | 3 hours |
+| no carbs, and no meal started with the Eating button, in the hour and before it | 4 hours |
+| IOB from boluses at the start of the hour | a quarter of one hour of basal at most |
+| no glucose below 3.9 mmol/l (70 mg/dl) before the hour | 3 hours |
+| glucose readings in the hour | 10 or more, no gap longer than 15 minutes |
+| change of glucose in the hour | 2.0 mmol/l (36 mg/dl) at most; more is not basal |
+| the basal of the profile at that time, for the hour and the 3 hours before it | the same as now |
+
+An SMB and a bolus by hand count the same. After a large bolus the limit on IOB makes the wait
+longer by itself. With SMBs in the day, quiet hours are mostly at night, and many hours of the day
+get no result at all.
+
+### 10.2 What a quiet hour says
+
+For a quiet hour the check works out how much insulin the basal of the profile was **short of**:
+
+```
+need = change of glucose in the hour / ISF of the profile
+     + insulin the loop gave above the profile in the hour
+     + IOB at the start of the hour - IOB at its end
+```
+
+The change of glucose is the slope of a straight line through all readings of the hour, so one odd
+reading at an end does not decide it. The second and third line are the insulin that worked on top
+of the profile; with a loop that held basal back they are below zero.
+
+Example: glucose went up by 0.6 mmol/l in the hour, the ISF is 2.5 mmol/l per U, the loop gave
+0.03 U above the profile and IOB went from 0.10 U to 0.08 U. The need is 0.24 + 0.03 + 0.02 =
+0.29 U: the profile was 0.29 U short in that hour.
+
+**Basal works late.** Of the basal given in one hour, about 8 % works in that hour, 31 % in the next
+one, 29 % and 19 % in the two after it (for insulin with its peak at 75 minutes and 6 hours of
+action). So the need of a quiet hour belongs to the **three hours before it**. An hour of the
+profile gets, for each night, the average of the needs of the three hours after it, and at least two
+of those three must be quiet. Autotune of AAPS puts a need on the three hours before in the same
+way.
+
+### 10.3 The suggestion
+
+For each hour of the profile the **two newest nights** with a result are used, and none older than
+7 days. The card shows both with their date.
+
+| The two nights | The card says |
+|---|---|
+| both needed more, by over 5 % of the basal | raise by half of the smaller need, 10 % at most |
+| both needed less, by over 5 % of the basal | lower by half of the smaller need, 20 % at most |
+| both within 5 % of the basal | "The basal of this hour fits." |
+| they do not point the same way | "The two nights do not agree." No suggestion. |
+| there is only one night | no suggestion yet |
+
+**A low comes first.** Glucose below 3.9 mmol/l in an hour with no bolus for 3 hours, no meal for
+4 hours and hardly any IOB from boluses is a low on basal alone. For 3 days the three hours before
+it get the suggestion "10 % less", and one night is enough for that. The 3 hours after a low are
+never used: the way back up is not basal.
+
+**After a change of the profile** the hours behind it show the old basal and are left out. A new
+suggestion for them needs two new nights, so there are always two nights between two steps.
+
+The card lists only the hours that have a night or a low behind them, and says how many hours it
+does not list.
+
+**To use a suggestion,** put the value into your profile yourself: **Profile** → **Edit** → tab
+**BAS** → change the basal of that hour → **Save** → **Activate**. The new basal is used only after
+**Activate**. **Clone** the profile first if you want a way back. Hours next to each other mostly get
+a suggestion together, because they share the same quiet hours: change them together. After that
+the card leaves these hours and the hours around them out, until two new nights are there.
+
+### 10.4 What it does not know
+
+- **The ISF.** The size of a need comes from the ISF of the profile. With a wrong ISF the direction
+  is still right, the size is not. This is one reason for "half" and for the limits of 10 % and 20 %.
+- **Movement.** Steps are not looked at. A walk in a quiet hour looks like too much basal.
+- **A meal the app was not told about.** With no carbs, no bolus and no Eating button the check
+  cannot see a meal. A snack late in the evening with SMBs off looks like too little basal.
+- **The sensor.** A low from lying on the sensor looks like a real low, and the first day of a
+  sensor can be off.
+- **Unusual days.** Illness, alcohol or sport the day before change what the body needs. Two nights
+  are few: look at the dates on the card and at the nights themselves before you change the profile.
+- **A profile with a percentage or a shift.** Hours of such a time have another basal than now and
+  are left out. While such a profile runs now, the older hours are left out.
+- **Basal blocks that start inside an hour.** The check takes the basal at the start of each hour.
+
+The numbers (3 and 4 hours, a quarter, 5 %, half, 10 %, 20 %, two nights, 7 days) are a careful
+first guess, not tested dosing.
+
+For developers: package `openAPSAutoISF/basalCheck` - `BasalCheckRules` (every rule and number),
+`BasalCheckEngine` (the walk through the hours), `BasalCheck` (the app side), `BasalCheckViewModel`
+and `BasalCheckCard`. `InsulinHistory` holds the two history sums the meal dose and the basal check
+share. Key: `autoISF_basal_check_enabled`. Tests: `BasalCheckRulesTest`, `BasalCheckEngineTest`.

@@ -10,6 +10,9 @@ its own.
 * **New, in the branch `meal-dose`, not yet tested on a phone:** the **meal dose**, an "Eating" button
   with a dose for each main meal and a suggestion for that dose (off by default) - see chapter 9 of
   the manual.
+* **New, in the branch `basal-check`, not yet built or tested on a phone:** the **basal check**, a card
+  that looks for hours with basal alone and shows whether the basal of the profile fits (off by
+  default, it only reads) - see chapter 10 of the manual.
 * **Branch to build and install:** `main` (workflow "AutoISF APK" under Actions). It also has step
   counting with the phone and three step rules from OpenAPS AIMI (sport guard, SMB spacing after
   activity, effort protection), all off by default - see chapter 6 of the manual.
