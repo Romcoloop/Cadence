@@ -226,7 +226,7 @@
     <!--    autoISF basal check -->
     <string name="autoisf_basal_check">Basal check</string>
     <string name="autoisf_basal_check_summary">A card that looks for hours with basal alone and shows whether the basal of the profile fits</string>
-    <string name="autoisf_basal_check_info" comment="%1$d=days of history, %2$d=hours after a bolus, %3$d=hours after carbs or a meal. Example: 7, 3, 4">Looks through the last %1$d days for hours in which only basal worked: no bolus and no SMB for %2$d hours, no carbs and no meal for %3$d hours, and hardly any IOB from boluses. Such hours are mostly at night. A change is suggested when the two newest nights agree. Nothing is changed here: put a suggestion into your profile yourself if you agree with it.</string>
+    <string name="autoisf_basal_check_info" comment="%1$d=days of history, %2$d=hours after a bolus, %3$d=hours after carbs or a meal. Example: 7, 3, 4">Looks through the last %1$d days for hours in which only basal worked: no bolus and no SMB for %2$d hours, no carbs and no meal for %3$d hours, and hardly any IOB, so the loop was not correcting. Such hours are mostly at night. A change is suggested when the two newest nights agree. Nothing is changed here: put a suggestion into your profile yourself if you agree with it.</string>
     <string name="autoisf_basal_check_run">Check</string>
     <string name="autoisf_basal_checked" comment="%1$s=time of the check, %2$d=number of hours. Example: 09:15, 23">Checked at %1$s. Quiet hours found: %2$d.</string>
     <string name="autoisf_basal_no_profile">There is no profile, so nothing can be checked.</string>
@@ -243,5 +243,15 @@
     <string name="autoisf_basal_differ">The two nights do not agree. Nothing is suggested.</string>
     <string name="autoisf_basal_low" comment="%1$s=glucose with unit, %2$s=time, %3$s=date, %4$d=percent. Example: 3.4 mmol/l, 04:05, 27.11., 10">Glucose went down to %1$s at %2$s on %3$s, with no bolus and no meal before. %4$d %% less is suggested for the three hours before it.</string>
     <string name="autoisf_basal_low_no_change" comment="%1$s=glucose with unit, %2$s=time, %3$s=date. Example: 3.4 mmol/l, 04:05, 27.11.">Glucose went down to %1$s at %2$s on %3$s, with no bolus and no meal before.</string>
+    <string name="autoisf_basal_skipped" comment="First line of a list of reasons. %1$d=hours that were not used, %2$d=all hours that were looked at. Example: 171, 180">Hours not used: %1$d of %2$d. Each hour is counted under the first reason that applies:</string>
+    <string name="autoisf_basal_skip_bolus" comment="One reason of the list. %1$d=number of hours, %2$d=hours before. Example: 120, 3">%1$d × a bolus or an SMB in the hour or in the %2$d hours before it</string>
+    <string name="autoisf_basal_skip_carbs" comment="One reason of the list. %1$d=number of hours, %2$d=hours before. Example: 12, 4">%1$d × carbs or a meal in the hour or in the %2$d hours before it</string>
+    <string name="autoisf_basal_skip_after_low" comment="One reason of the list. %1$d=number of hours, %2$d=hours before. Example: 3, 3">%1$d × glucose was low in the %2$d hours before it</string>
+    <string name="autoisf_basal_skip_no_data" comment="One reason of the list. %1$d=number of hours. Example: 8">%1$d × too few glucose readings, or a gap in them</string>
+    <string name="autoisf_basal_skip_too_steep" comment="One reason of the list. %1$d=number of hours. Example: 2">%1$d × glucose changed too fast for basal</string>
+    <string name="autoisf_basal_skip_no_profile" comment="One reason of the list. %1$d=number of hours. Example: 1">%1$d × no profile is known for that time</string>
+    <string name="autoisf_basal_skip_bolus_iob" comment="One reason of the list. %1$d=number of hours. Example: 5">%1$d × too much IOB from boluses at the start</string>
+    <string name="autoisf_basal_skip_basal_changed" comment="One reason of the list. %1$d=number of hours. Example: 6">%1$d × the basal of the profile was different then</string>
+    <string name="autoisf_basal_skip_loop" comment="One reason of the list. %1$d=number of hours. Example: 14">%1$d × the loop was correcting: much IOB above or below zero at the start</string>
 
 </resources>

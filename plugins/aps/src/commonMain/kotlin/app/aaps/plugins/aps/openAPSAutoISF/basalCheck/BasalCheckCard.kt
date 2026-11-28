@@ -22,7 +22,8 @@ import app.aaps.plugins.aps.ApsStrings
 
 /**
  * The "Basal check" card on the AutoISF plugin screen: a button that runs the check, and the hours of
- * the profile the last nights said something about. Not shown while the switch in the settings is off.
+ * the profile the last nights said something about, and why the other hours of the last days were not
+ * used. Not shown while the switch in the settings is off.
  *
  * The card only shows. It has no button that changes the profile.
  */
@@ -78,6 +79,14 @@ fun BasalCheckCard(
 
             state.message?.let {
                 Text(text = it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+
+            // Why hours were not used: it shows what keeps the check from saying more.
+            if (state.skipped.isNotEmpty()) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                state.skipped.forEach { line ->
+                    Text(text = line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
     }

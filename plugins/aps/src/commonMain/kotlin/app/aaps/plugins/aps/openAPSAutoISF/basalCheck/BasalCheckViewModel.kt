@@ -38,7 +38,9 @@ data class BasalCheckUiState(
     /** The hours of the profile that have a quiet night or a low behind them. */
     val rows: List<BasalRowUi> = emptyList(),
     /** Why there are no rows, or how many hours are not listed. */
-    val message: String? = null
+    val message: String? = null,
+    /** How many hours of the last days were not used and why: a first line, then one line for each reason. */
+    val skipped: List<String> = emptyList()
 )
 
 class BasalCheckViewModel(
@@ -73,7 +75,9 @@ class BasalCheckViewModel(
             return
         }
         if (!state.hasProfile) {
-            _uiState.update { it.copy(enabled = true, summary = "", rows = emptyList(), message = rh.gs(ApsStrings.autoisf_basal_no_profile)) }
+            _uiState.update {
+                it.copy(enabled = true, summary = "", rows = emptyList(), message = rh.gs(ApsStrings.autoisf_basal_no_profile), skipped = emptyList())
+            }
             return
         }
         // Only hours the nights said something about. The other hours would be 24 lines of "nothing known".
@@ -88,9 +92,32 @@ class BasalCheckViewModel(
                 enabled = true,
                 summary = rh.gs(ApsStrings.autoisf_basal_checked, basalCheck.dateUtil.timeString(state.checkedAt), state.quietHours),
                 rows = shown.map { rowUi(it) },
-                message = message
+                message = message,
+                skipped = skippedLines(state)
             )
         }
+    }
+
+    /** How many hours were not used and why. Empty when every hour was used. */
+    private fun skippedLines(state: BasalCheckState): List<String> {
+        val notUsed = state.skipped.values.sum()
+        if (notUsed == 0) return emptyList()
+        val reasons = HourSkip.entries.mapNotNull { why ->
+            state.skipped[why]?.takeIf { it > 0 }?.let { hours -> skipLine(why, hours) }
+        }
+        return listOf(rh.gs(ApsStrings.autoisf_basal_skipped, notUsed, state.hours)) + reasons
+    }
+
+    private fun skipLine(why: HourSkip, hours: Int): String = when (why) {
+        HourSkip.Bolus          -> rh.gs(ApsStrings.autoisf_basal_skip_bolus, hours, BasalCheckRules.HOURS_AFTER_BOLUS)
+        HourSkip.Carbs          -> rh.gs(ApsStrings.autoisf_basal_skip_carbs, hours, BasalCheckRules.HOURS_AFTER_CARBS)
+        HourSkip.AfterLow       -> rh.gs(ApsStrings.autoisf_basal_skip_after_low, hours, BasalCheckRules.HOURS_AFTER_LOW)
+        HourSkip.NoData         -> rh.gs(ApsStrings.autoisf_basal_skip_no_data, hours)
+        HourSkip.TooSteep       -> rh.gs(ApsStrings.autoisf_basal_skip_too_steep, hours)
+        HourSkip.NoProfile      -> rh.gs(ApsStrings.autoisf_basal_skip_no_profile, hours)
+        HourSkip.BolusIob       -> rh.gs(ApsStrings.autoisf_basal_skip_bolus_iob, hours)
+        HourSkip.BasalChanged   -> rh.gs(ApsStrings.autoisf_basal_skip_basal_changed, hours)
+        HourSkip.LoopCorrecting -> rh.gs(ApsStrings.autoisf_basal_skip_loop, hours)
     }
 
     private fun rowUi(row: BasalRow): BasalRowUi {
