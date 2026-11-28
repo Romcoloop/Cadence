@@ -1,6 +1,5 @@
 package app.aaps.plugins.aps.openAPSAutoISF.mealDose
 
-import app.aaps.core.data.model.BS
 import app.aaps.core.data.model.RM
 import app.aaps.core.data.time.SystemTimeZone
 import app.aaps.core.data.ue.Sources
@@ -9,12 +8,10 @@ import app.aaps.core.interfaces.bolus.MasterActionExecutor
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.constraints.ConstraintsChecker
 import app.aaps.core.interfaces.db.PersistenceLayer
-import app.aaps.core.interfaces.db.ProcessedTbrEbData
 import app.aaps.core.interfaces.iob.GlucoseStatusProvider
 import app.aaps.core.interfaces.iob.IobCobCalculator
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
-import app.aaps.core.interfaces.profile.Profile
 import app.aaps.core.interfaces.profile.ProfileFunction
 import app.aaps.core.interfaces.profile.ProfileUtil
 import app.aaps.core.interfaces.queue.CommandQueue
@@ -27,9 +24,9 @@ import app.aaps.core.keys.DoubleKey
 import app.aaps.core.keys.LongNonKey
 import app.aaps.core.keys.StringNonKey
 import app.aaps.core.keys.interfaces.Preferences
-import app.aaps.core.objects.extensions.convertedToAbsolute
 import app.aaps.core.objects.extensions.target
 import app.aaps.plugins.aps.ApsStrings
+import app.aaps.plugins.aps.openAPSAutoISF.InsulinHistory
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
@@ -58,7 +55,7 @@ class MealDose(
     private val profileFunction: ProfileFunction,
     private val glucoseStatusProvider: GlucoseStatusProvider,
     private val persistenceLayer: PersistenceLayer,
-    private val processedTbrEbData: ProcessedTbrEbData,
+    private val insulinHistory: InsulinHistory,
     private val iobCobCalculator: IobCobCalculator,
     private val constraintsChecker: ConstraintsChecker,
     private val commandQueue: CommandQueue,
@@ -95,26 +92,6 @@ class MealDose(
         DoseSlot.LunchOff  -> DoubleKey.ApsAutoIsfMealDoseLunchOff
         DoseSlot.Dinner    -> DoubleKey.ApsAutoIsfMealDoseDinner
         DoseSlot.DinnerOff -> DoubleKey.ApsAutoIsfMealDoseDinnerOff
-    }
-
-    /** Every bolus in the time, the SMBs and the meal dose too. Priming and basal insulin by pen are no boluses. */
-    private suspend fun boluses(from: Long, to: Long): Double =
-        persistenceLayer.getBolusesFromTimeToTime(from, to, true)
-            .filter { it.isValid && it.type != BS.Type.PRIMING && !it.isBasalInsulin }
-            .sumOf { it.amount }
-
-    /** Basal given above the profile in the time, in U. Below zero when the loop held basal back. */
-    private suspend fun basalAboveProfile(from: Long, to: Long, profile: Profile): Double {
-        val temps = processedTbrEbData.getTempBasalsIncludingConvertedExtended(from, to)
-        var units = 0.0
-        var time = from
-        while (time < to) {
-            val base = profile.getBasal(time)
-            val rate = temps.at(time)?.convertedToAbsolute(time, profile) ?: base
-            units += (rate - base) * BASAL_STEP_MINUTES / 60.0
-            time += BASAL_STEP_MINUTES * MealDoseRules.MINUTE_MS
-        }
-        return units
     }
 
     private inner class AppPorts : MealDosePorts {
@@ -192,7 +169,7 @@ class MealDose(
                 .map { GlucosePoint(it.timestamp, it.value) }
 
         override suspend fun insulinBetween(from: Long, to: Long): Double? =
-            profileFunction.getProfile(from)?.let { boluses(from, to) + basalAboveProfile(from, to, it) }
+            profileFunction.getProfile(from)?.let { insulinHistory.boluses(from, to) + insulinHistory.basalAboveProfile(from, to, it) }
 
         override fun info(message: String) = aapsLogger.info(LTag.APS, message)
 
@@ -201,11 +178,5 @@ class MealDose(
         override fun error(message: String, cause: Throwable?) {
             if (cause != null) aapsLogger.error(LTag.APS, message, cause) else aapsLogger.error(LTag.APS, message)
         }
-    }
-
-    companion object {
-
-        /** The basal of the time of a meal is added up in steps of this. */
-        private const val BASAL_STEP_MINUTES = 5
     }
 }
