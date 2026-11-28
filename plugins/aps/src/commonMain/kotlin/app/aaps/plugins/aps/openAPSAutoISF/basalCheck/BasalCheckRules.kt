@@ -6,7 +6,12 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToLong
 
-/** Why a whole hour of the past says nothing about basal. */
+/**
+ * Why a whole hour of the past says nothing about basal.
+ *
+ * The order is the order of the checks: an hour is counted under the first reason that applies, and
+ * the card lists the reasons in this order.
+ */
 enum class HourSkip {
 
     /** A bolus or an SMB in the hour or a short time before it. */
@@ -24,14 +29,20 @@ enum class HourSkip {
     /** Glucose moved faster than basal alone can move it. */
     TooSteep,
 
+    /** No profile is known for that time. */
+    NoProfile,
+
     /** Too much insulin from boluses was still working at the start of the hour. */
     BolusIob,
 
     /** The basal of the profile was different then. */
     BasalChanged,
 
-    /** No profile is known for that time. */
-    NoProfile
+    /**
+     * Much insulin on top of the profile was still working at the start of the hour, or much was
+     * missing: the loop was correcting with temp basals.
+     */
+    LoopCorrecting
 }
 
 /** What the glucose, the boluses and the carbs say about one whole hour. */
@@ -148,6 +159,15 @@ object BasalCheckRules {
     /** IOB from boluses at the start of the hour may be this part of one hour of basal at most. */
     const val MAX_BOLUS_IOB_SHARE = 0.25
 
+    /**
+     * IOB of every kind at the start of the hour, boluses and temp basals together, may be this part
+     * of one hour of basal at most, above or below zero.
+     *
+     * More means the loop was correcting, and the hour does not show basal alone. With SMBs off the
+     * loop corrects with temp basals. Those are no bolus, so [MAX_BOLUS_IOB_SHARE] does not see them.
+     */
+    const val MAX_IOB_SHARE = 0.5
+
     /** A quiet hour needs this many glucose readings: 10 of the 12 of a sensor with a reading every 5 minutes. */
     const val MIN_READINGS = 10
 
@@ -247,6 +267,26 @@ object BasalCheckRules {
     }
 
     /**
+     * True when the loop was not correcting at the start of the hour: little IOB of any kind, above
+     * or below zero.
+     */
+    fun loopWasQuiet(insulin: HourInsulin): Boolean {
+        val basal = insulin.basalThen.lastOrNull() ?: return false
+        return abs(insulin.iobStart) <= MAX_IOB_SHARE * basal
+    }
+
+    /**
+     * For an hour with a low: true when no insulin on top of the profile pushed glucose down.
+     *
+     * IOB below zero is fine here. A low while the loop already held basal back says even more
+     * clearly that the basal of the profile is too high.
+     */
+    fun noExtraInsulin(insulin: HourInsulin): Boolean {
+        val basal = insulin.basalThen.lastOrNull() ?: return false
+        return insulin.iobStart <= MAX_IOB_SHARE * basal
+    }
+
+    /**
      * True when the basal of the profile then is the basal of now, for the hours before the hour and
      * for the hour itself. [basalNow] holds the same hours of the profile of now, in the same order.
      *
@@ -273,7 +313,7 @@ object BasalCheckRules {
      *
      * [basalNow] is the basal of the profile now for the hours 0 to 23, in U/h. [hourOfDay] gives the
      * hour of the day of a time, in the time zone of the phone. [needs] and [lows] hold only hours with
-     * the basal of now and little IOB from boluses.
+     * the basal of now, little IOB from boluses and a loop that was not correcting.
      *
      * The need of a quiet hour belongs to the [HOURS_BACK] hours before it, because basal works late.
      * So an hour of the profile gets, for each night, the middle of the needs of the hours after it.

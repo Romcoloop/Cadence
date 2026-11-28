@@ -49,6 +49,10 @@ data class BasalCheckState(
     val rows: List<BasalRow> = emptyList(),
     /** Hours of the last days in which nothing but basal worked. */
     val quietHours: Int = 0,
+    /** All whole hours that were looked at. */
+    val hours: Int = 0,
+    /** How many hours were not used, for each reason. An hour is counted under the first reason that applies. */
+    val skipped: Map<HourSkip, Int> = emptyMap(),
     val checkedAt: Long = 0L
 )
 
@@ -78,8 +82,10 @@ class BasalCheckEngine(private val ports: BasalCheckPorts) {
         val needs = mutableListOf<HourNeed>()
         val lows = mutableListOf<BasalLow>()
         val skipped = HashMap<HourSkip, Int>()
+        var hours = 0
         var start = first
         while (start + hour <= now) {
+            hours++
             val verdict = BasalCheckRules.verdict(start, glucose, bolusTimes, mealTimes)
             if (verdict is HourVerdict.Skip) {
                 count(skipped, verdict.why)
@@ -91,7 +97,12 @@ class BasalCheckEngine(private val ports: BasalCheckPorts) {
                     insulin == null                                      -> count(skipped, HourSkip.NoProfile)
                     !BasalCheckRules.bolusIobSmall(insulin)              -> count(skipped, HourSkip.BolusIob)
                     !BasalCheckRules.basalAsNow(insulin, basalOfNow)     -> count(skipped, HourSkip.BasalChanged)
-                    verdict is HourVerdict.Low                           -> lows += BasalLow(start, verdict.time, verdict.mgdl)
+                    // A low counts as long as no insulin on top of the profile caused it.
+                    verdict is HourVerdict.Low                           ->
+                        if (BasalCheckRules.noExtraInsulin(insulin)) lows += BasalLow(start, verdict.time, verdict.mgdl)
+                        else count(skipped, HourSkip.LoopCorrecting)
+
+                    !BasalCheckRules.loopWasQuiet(insulin)               -> count(skipped, HourSkip.LoopCorrecting)
 
                     verdict is HourVerdict.Quiet                         -> {
                         val need = BasalCheckRules.need(verdict.driftMgdl, insulin)
@@ -107,6 +118,8 @@ class BasalCheckEngine(private val ports: BasalCheckPorts) {
             enabled = true,
             rows = BasalCheckRules.rows(needs, lows, basalNow, ports::hourOfDay, now),
             quietHours = needs.size,
+            hours = hours,
+            skipped = skipped.toMap(),
             checkedAt = now
         )
     }

@@ -217,6 +217,27 @@ class BasalCheckRulesTest {
     }
 
     @Test
+    fun allIobMayBeHalfAnHourOfBasalAboveOrBelowZero() {
+        // Half an hour of 0.80 U/h is 0.40 U.
+        assertTrue(BasalCheckRules.loopWasQuiet(insulin(iobStart = 0.40)))
+        assertFalse(BasalCheckRules.loopWasQuiet(insulin(iobStart = 0.41)))
+        assertTrue(BasalCheckRules.loopWasQuiet(insulin(iobStart = -0.40)))
+        assertFalse(BasalCheckRules.loopWasQuiet(insulin(iobStart = -0.41)))
+        // The basal of the hour itself counts: the last value.
+        assertFalse(BasalCheckRules.loopWasQuiet(insulin(iobStart = 0.40, basalThen = listOf(1.0, 1.0, 1.0, 0.4))))
+        assertFalse(BasalCheckRules.loopWasQuiet(insulin(iobStart = 0.0, basalThen = emptyList())))
+    }
+
+    @Test
+    fun forALowOnlyInsulinOnTopOfTheProfileCounts() {
+        assertTrue(BasalCheckRules.noExtraInsulin(insulin(iobStart = 0.40)))
+        assertFalse(BasalCheckRules.noExtraInsulin(insulin(iobStart = 0.41)))
+        // The loop held basal back and glucose still went low: that is a low on basal.
+        assertTrue(BasalCheckRules.noExtraInsulin(insulin(iobStart = -2.0)))
+        assertFalse(BasalCheckRules.noExtraInsulin(insulin(iobStart = 0.0, basalThen = emptyList())))
+    }
+
+    @Test
     fun hoursWithAnotherBasalThanNowAreNotUsed() {
         val same = listOf(0.8, 0.8, 0.9, 0.9)
 

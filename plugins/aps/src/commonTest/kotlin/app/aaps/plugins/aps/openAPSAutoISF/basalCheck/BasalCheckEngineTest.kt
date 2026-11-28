@@ -139,6 +139,49 @@ class BasalCheckEngineTest {
     }
 
     @Test
+    fun hoursInWhichTheLoopWasCorrectingAreNotUsed() = runTest {
+        app.glucose = risingNights(9.0)
+        // No bolus at all, but temp basals left 0.9 U on board: more than half an hour of basal.
+        app.insulin = { HourInsulin(0.9, 0.6, 0.0, 0.5, 45.0, listOf(0.80, 0.80, 0.80, 0.80)) }
+
+        val state = engine.check()
+
+        assertEquals(0, state.quietHours)
+        assertEquals(64, state.skipped[HourSkip.LoopCorrecting])
+        assertTrue(state.rows.all { it.suggested == null })
+    }
+
+    @Test
+    fun hoursInWhichTheLoopHeldMuchBasalBackAreNotUsedEither() = runTest {
+        app.glucose = risingNights(0.0)
+        app.insulin = { HourInsulin(-0.9, -0.6, 0.0, -0.5, 45.0, listOf(0.80, 0.80, 0.80, 0.80)) }
+
+        val state = engine.check()
+
+        assertEquals(0, state.quietHours)
+        assertEquals(64, state.skipped[HourSkip.LoopCorrecting])
+    }
+
+    @Test
+    fun theStateSaysWhyHoursWereNotUsed() = runTest {
+        app.glucose = risingNights(9.0)
+        // An SMB at 23:30 of every evening takes the hours 0, 1 and 2 of each night away.
+        app.bolusTimes = (0..10).map { midnight - it * day - 30 * minute }
+
+        val state = engine.check()
+
+        // 7 days and the 12 hours of today.
+        assertEquals(180, state.hours)
+        // Hours 3 to 7 of 8 nights are quiet.
+        assertEquals(40, state.quietHours)
+        // Hour 23 of 7 evenings and the hours 0, 1 and 2 of 8 nights have the SMB in or before them.
+        assertEquals(31, state.skipped[HourSkip.Bolus])
+        // All the other hours have no glucose readings.
+        assertEquals(109, state.skipped[HourSkip.NoData])
+        assertEquals(state.hours, state.quietHours + state.skipped.values.sum())
+    }
+
+    @Test
     fun hoursFromBeforeAChangeOfTheProfileAreNotUsed() = runTest {
         app.glucose = risingNights(9.0)
         // The profile had 0.70 U/h until two days ago.
@@ -226,6 +269,32 @@ class BasalCheckEngineTest {
         assertEquals(BasalVerdict.TooFewNights, state.rows[5].verdict)
         // The three hours after the low are not used: 5, 6 and 7 are no quiet hours.
         assertEquals(4, state.quietHours)
+    }
+
+    @Test
+    fun aLowAfterTheLoopGaveMuchInsulinIsNotALowOnBasal() = runTest {
+        val night = midnight
+        app.glucose = glucose(night, night + 8 * hour) { 100.0 - 10.0 * it / 60.0 }
+        // No bolus, but temp basals left 0.9 U on board.
+        app.insulin = { HourInsulin(0.9, 0.6, 0.0, 0.0, 45.0, listOf(0.80, 0.80, 0.80, 0.80)) }
+
+        val state = engine.check()
+
+        assertTrue(state.rows.none { it.verdict == BasalVerdict.LowOnBasal })
+    }
+
+    @Test
+    fun aLowWhileTheLoopHeldBasalBackIsStillALowOnBasal() = runTest {
+        val night = midnight
+        app.glucose = glucose(night, night + 8 * hour) { 100.0 - 10.0 * it / 60.0 }
+        app.insulin = { HourInsulin(-0.9, -0.6, 0.0, -0.5, 45.0, listOf(0.80, 0.80, 0.80, 0.80)) }
+
+        val state = engine.check()
+
+        // Glucose is below 3.9 mmol/l from 03:05 on: the hours 0, 1 and 2 are before the hour with the low.
+        for (profileHour in listOf(0, 1, 2)) assertEquals(BasalVerdict.LowOnBasal, state.rows[profileHour].verdict, "hour $profileHour")
+        // The falling hours before the low are not used as quiet hours: the loop held much basal back.
+        assertEquals(0, state.quietHours)
     }
 
     @Test
