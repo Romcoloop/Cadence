@@ -616,8 +616,9 @@ A card that looks through the last days for hours in which only basal worked, an
 hour of the profile whether its basal fits. It only reads: the loop does not use it, and it has no
 button that changes the profile. It is off by default.
 
-> **Status:** new, in the branch `basal-check`. It was not yet built by GitHub and not tested on a
-> phone.
+> **Status:** new, in the branch `basal-check`. The first build ran on a phone and its numbers were
+> too large to trust: it also used hours in which the loop was correcting with temp basals. The rule
+> on all IOB in 10.1 was added for that. This rule is not yet confirmed on a phone.
 
 **Where:** settings of the OpenAPS AutoISF plugin → **Basal check**: one switch. With the switch on,
 the AutoISF plugin screen shows the card **Basal check**, below the analysis card. Tap **Check** to
@@ -634,6 +635,7 @@ An hour is **quiet**, and only then used, when all of this is true:
 | no bolus of any kind (SMB, meal dose, by hand) in the hour and before it | 3 hours |
 | no carbs, and no meal started with the Eating button, in the hour and before it | 4 hours |
 | IOB from boluses at the start of the hour | a quarter of one hour of basal at most |
+| all IOB at the start of the hour, from boluses and from temp basals | no more than half an hour of basal above zero or below it |
 | no glucose below 3.9 mmol/l (70 mg/dl) before the hour | 3 hours |
 | glucose readings in the hour | 10 or more, no gap longer than 15 minutes |
 | change of glucose in the hour | 2.0 mmol/l (36 mg/dl) at most; more is not basal |
@@ -642,6 +644,18 @@ An hour is **quiet**, and only then used, when all of this is true:
 An SMB and a bolus by hand count the same. After a large bolus the limit on IOB makes the wait
 longer by itself. With SMBs in the day, quiet hours are mostly at night, and many hours of the day
 get no result at all.
+
+**The loop must be quiet too.** A loop corrects with temp basals even when SMBs are off. An hour
+that starts with much IOB above zero comes after a high temp basal; one with much IOB below zero
+comes after the loop held basal back. In both the loop was already fighting something else than
+basal, for example a meal it was not told about, and the hour is not used. For a basal of 0.60 U/h
+the limit is 0.30 U above or below zero.
+
+**Why hours were not used.** Under its rows the card says how many of the hours it looked at were
+not used, and lists the reasons with the number of hours for each. An hour is counted once, under
+the first reason of the list that applies. This shows what keeps the check from saying more: many
+hours under "a bolus or an SMB" is normal with SMBs on; many under "the loop was correcting" means
+the nights are not calm enough for a basal check.
 
 ### 10.2 What a quiet hour says
 
@@ -682,7 +696,8 @@ For each hour of the profile the **two newest nights** with a result are used, a
 | there is only one night | no suggestion yet |
 
 **A low comes first.** Glucose below 3.9 mmol/l in an hour with no bolus for 3 hours, no meal for
-4 hours and hardly any IOB from boluses is a low on basal alone. For 3 days the three hours before
+4 hours and hardly any IOB from boluses is a low on basal alone. IOB below zero does not rule a low
+out, IOB of more than half an hour of basal above zero does. For 3 days the three hours before
 it get the suggestion "10 % less", and one night is enough for that. The 3 hours after a low are
 never used: the way back up is not basal.
 
@@ -713,8 +728,8 @@ the card leaves these hours and the hours around them out, until two new nights 
   are left out. While such a profile runs now, the older hours are left out.
 - **Basal blocks that start inside an hour.** The check takes the basal at the start of each hour.
 
-The numbers (3 and 4 hours, a quarter, 5 %, half, 10 %, 20 %, two nights, 7 days) are a careful
-first guess, not tested dosing.
+The numbers (3 and 4 hours, a quarter, half an hour of basal, 5 %, half, 10 %, 20 %, two nights,
+7 days) are a careful first guess, not tested dosing.
 
 For developers: package `openAPSAutoISF/basalCheck` - `BasalCheckRules` (every rule and number),
 `BasalCheckEngine` (the walk through the hours), `BasalCheck` (the app side), `BasalCheckViewModel`

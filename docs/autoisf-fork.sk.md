@@ -606,8 +606,9 @@ Karta, ktorá prejde posledné dni, nájde hodiny, v ktorých pôsobil len bazá
 profilu ukáže, či jej bazál sedí. Len číta: slučka ju nepoužíva a nemá tlačidlo, ktoré by menilo
 profil. Predvolene je vypnutá.
 
-> **Stav:** nové, vo vetve `basal-check`. GitHub to ešte nezostavil a na telefóne to nebolo
-> odskúšané.
+> **Stav:** nové, vo vetve `basal-check`. Prvý build bežal na telefóne a jeho čísla boli priveľké,
+> aby sa im dalo veriť: bral aj hodiny, v ktorých slučka korigovala dočasným bazálom. Preto pribudlo
+> pravidlo na celé IOB v 10.1. Toto pravidlo ešte nie je potvrdené na telefóne.
 
 **Kde:** nastavenia pluginu OpenAPS AutoISF → **Basal check**: jeden prepínač. So zapnutým
 prepínačom je na obrazovke pluginu AutoISF karta **Basal check**, pod kartou analýzy. Kontrolu
@@ -624,6 +625,7 @@ Kontrola prejde celé hodiny (00:00 až 01:00, 01:00 až 02:00, …) posledných
 | žiadny bolus akéhokoľvek druhu (SMB, dávka pri jedle, ručný) v hodine a pred ňou | 3 hodiny |
 | žiadne sacharidy a žiadne jedlo spustené tlačidlom Eating v hodine a pred ňou | 4 hodiny |
 | IOB z bolusov na začiatku hodiny | najviac štvrtina hodinového bazálu |
+| celé IOB na začiatku hodiny, z bolusov aj z dočasného bazálu | najviac polhodina bazálu nad nulou alebo pod ňou |
 | žiadna glykémia pod 3,9 mmol/l (70 mg/dl) pred hodinou | 3 hodiny |
 | merania glykémie v hodine | aspoň 10, bez medzery dlhšej než 15 minút |
 | zmena glykémie v hodine | najviac 2,0 mmol/l (36 mg/dl); viac nie je bazál |
@@ -631,6 +633,18 @@ Kontrola prejde celé hodiny (00:00 až 01:00, 01:00 až 02:00, …) posledných
 
 SMB a ručný bolus sa rátajú rovnako. Po veľkom boluse hranica na IOB čakanie predĺži sama. Pri SMB
 cez deň sú čisté hodiny hlavne v noci a veľa denných hodín nedostane žiadny výsledok.
+
+**Aj slučka musí byť v pokoji.** Slučka koriguje dočasným bazálom, aj keď je SMB vypnuté. Hodina,
+ktorá začína s veľkým IOB nad nulou, prichádza po vysokom dočasnom bazáli; hodina s veľkým IOB pod
+nulou po tom, čo slučka bazál uberala. V oboch prípadoch už slučka riešila niečo iné než bazál,
+napríklad jedlo, o ktorom nevedela, a hodina sa nepoužije. Pri bazáli 0,60 U/h je hranica 0,30 U nad
+nulou alebo pod ňou.
+
+**Prečo sa hodiny nepoužili.** Pod riadkami karta povie, koľko z prezretých hodín sa nepoužilo,
+a vypíše dôvody s počtom hodín pri každom. Hodina sa ráta raz, pri prvom dôvode zo zoznamu, ktorý
+pre ňu platí. Vidno z toho, čo kontrole bráni povedať viac: veľa hodín pri „a bolus or an SMB“ je
+pri zapnutom SMB bežné; veľa pri „the loop was correcting“ znamená, že noci nie sú na kontrolu
+bazálu dosť pokojné.
 
 ### 10.2 Čo čistá hodina hovorí
 
@@ -670,7 +684,8 @@ ukáže obe aj s dátumom.
 | je len jedna noc | zatiaľ bez návrhu |
 
 **Hypo má prednosť.** Glykémia pod 3,9 mmol/l v hodine bez bolusu 3 hodiny, bez jedla 4 hodiny
-a takmer bez IOB z bolusov je hypo na samotnom bazáli. Tri dni potom dostávajú tri hodiny pred ňou
+a takmer bez IOB z bolusov je hypo na samotnom bazáli. IOB pod nulou hypo nevylučuje, IOB nad nulou
+väčšie než polhodina bazálu áno. Tri dni potom dostávajú tri hodiny pred ňou
 návrh „o 10 % menej“ a stačí na to jedna noc. 3 hodiny po hypo sa nepoužijú nikdy: cesta späť hore
 nie je bazál.
 
@@ -699,8 +714,8 @@ a hodiny okolo nich vynechá, kým nebudú dve nové noci.
   sa. Kým taký profil beží teraz, vynechajú sa staršie hodiny.
 - **Bloky bazálu, ktoré začínajú vnútri hodiny.** Kontrola berie bazál na začiatku každej hodiny.
 
-Čísla (3 a 4 hodiny, štvrtina, 5 %, polovica, 10 %, 20 %, dve noci, 7 dní) sú opatrný prvý odhad,
-nie overené dávkovanie.
+Čísla (3 a 4 hodiny, štvrtina, polhodina bazálu, 5 %, polovica, 10 %, 20 %, dve noci, 7 dní) sú
+opatrný prvý odhad, nie overené dávkovanie.
 
 Pre vývojárov: balík `openAPSAutoISF/basalCheck` – `BasalCheckRules` (každé pravidlo a číslo),
 `BasalCheckEngine` (prechod hodinami), `BasalCheck` (strana appky), `BasalCheckViewModel`
