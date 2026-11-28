@@ -1,0 +1,113 @@
+package app.aaps.plugins.aps.openAPSAutoISF.basalCheck
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import app.aaps.core.ui.compose.AapsCard
+import app.aaps.core.ui.compose.AapsSpacing
+import app.aaps.core.ui.compose.stringResource
+import app.aaps.plugins.aps.ApsStrings
+
+/**
+ * The "Basal check" card on the AutoISF plugin screen: a button that runs the check, and the hours of
+ * the profile the last nights said something about. Not shown while the switch in the settings is off.
+ *
+ * The card only shows. It has no button that changes the profile.
+ */
+@Composable
+fun BasalCheckCard(
+    state: BasalCheckUiState,
+    onCheck: () -> Unit
+) {
+    if (!state.enabled) return
+
+    AapsCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(AapsSpacing.extraLarge),
+            verticalArrangement = Arrangement.spacedBy(AapsSpacing.medium)
+        ) {
+            Text(
+                text = stringResource(ApsStrings.autoisf_basal_check),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.semantics { heading() }
+            )
+            Text(
+                text = stringResource(
+                    ApsStrings.autoisf_basal_check_info,
+                    BasalCheckRules.LOOK_BACK_DAYS,
+                    BasalCheckRules.HOURS_AFTER_BOLUS,
+                    BasalCheckRules.HOURS_AFTER_CARBS
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(AapsSpacing.medium),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = state.summary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                Button(onClick = onCheck, enabled = !state.busy) {
+                    Text(stringResource(ApsStrings.autoisf_basal_check_run))
+                }
+            }
+
+            state.rows.forEach { row ->
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                BasalCheckRow(row)
+            }
+
+            state.message?.let {
+                Text(text = it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun BasalCheckRow(row: BasalRowUi) {
+    Column(verticalArrangement = Arrangement.spacedBy(AapsSpacing.small)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = row.hour,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = row.rate,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+        row.notes.forEach { note ->
+            Text(text = note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (row.change.isNotEmpty()) {
+            Text(text = row.change, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+        }
+    }
+}

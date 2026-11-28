@@ -223,4 +223,25 @@
     <string name="autoisf_meal_changed_meanwhile">The dose was changed in the settings meanwhile. Nothing was saved.</string>
     <string name="autoisf_meal_undo" comment="Button that puts the dose before the last change back. %1$s=dose with unit. Example: Back to 2.00 U">Back to %1$s</string>
 
+    <!--    autoISF basal check -->
+    <string name="autoisf_basal_check">Basal check</string>
+    <string name="autoisf_basal_check_summary">A card that looks for hours with basal alone and shows whether the basal of the profile fits</string>
+    <string name="autoisf_basal_check_info" comment="%1$d=days of history, %2$d=hours after a bolus, %3$d=hours after carbs or a meal. Example: 7, 3, 4">Looks through the last %1$d days for hours in which only basal worked: no bolus and no SMB for %2$d hours, no carbs and no meal for %3$d hours, and hardly any IOB from boluses. Such hours are mostly at night. A change is suggested when the two newest nights agree. Nothing is changed here: put a suggestion into your profile yourself if you agree with it.</string>
+    <string name="autoisf_basal_check_run">Check</string>
+    <string name="autoisf_basal_checked" comment="%1$s=time of the check, %2$d=number of hours. Example: 09:15, 23">Checked at %1$s. Quiet hours found: %2$d.</string>
+    <string name="autoisf_basal_no_profile">There is no profile, so nothing can be checked.</string>
+    <string name="autoisf_basal_nothing">No hour of the profile has a quiet night behind it yet.</string>
+    <string name="autoisf_basal_others" comment="%1$d=number of hours of the profile. Example: 17">%1$d hours of the profile are not listed: no quiet night was found for them.</string>
+    <string name="autoisf_basal_need_more" comment="What one night says about the basal of one hour. %1$.2f=basal rate. Example: 0.10 U/h more">%1$.2f U/h more</string>
+    <string name="autoisf_basal_need_less" comment="What one night says about the basal of one hour. %1$.2f=basal rate. Example: 0.10 U/h less">%1$.2f U/h less</string>
+    <string name="autoisf_basal_need_none" comment="What one night says about the basal of one hour: it was right. Used inside a line like: 27.11.: no change.">no change</string>
+    <string name="autoisf_basal_two_nights" comment="%1$s=date of the newest night, %2$s=what that night needed, %3$s=date of the night before it, %4$s=what that night needed. Example: 27.11.: 0.10 U/h more. 26.11.: 0.14 U/h more.">%1$s: %2$s. %3$s: %4$s.</string>
+    <string name="autoisf_basal_one_night" comment="%1$s=date of the night, %2$s=what that night needed. Example: 27.11.: 0.10 U/h more. A suggestion needs two quiet nights.">%1$s: %2$s. A suggestion needs two quiet nights.</string>
+    <string name="autoisf_basal_fits">The basal of this hour fits.</string>
+    <string name="autoisf_basal_raise" comment="%1$d=percent. Example: 10">Both nights needed more. Half of the smaller need is suggested, %1$d %% at most.</string>
+    <string name="autoisf_basal_lower" comment="%1$d=percent. Example: 20">Both nights needed less. Half of the smaller need is suggested, %1$d %% at most.</string>
+    <string name="autoisf_basal_differ">The two nights do not agree. Nothing is suggested.</string>
+    <string name="autoisf_basal_low" comment="%1$s=glucose with unit, %2$s=time, %3$s=date, %4$d=percent. Example: 3.4 mmol/l, 04:05, 27.11., 10">Glucose went down to %1$s at %2$s on %3$s, with no bolus and no meal before. %4$d %% less is suggested for the three hours before it.</string>
+    <string name="autoisf_basal_low_no_change" comment="%1$s=glucose with unit, %2$s=time, %3$s=date. Example: 3.4 mmol/l, 04:05, 27.11.">Glucose went down to %1$s at %2$s on %3$s, with no bolus and no meal before.</string>
+
 </resources>

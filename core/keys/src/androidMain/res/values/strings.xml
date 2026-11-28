@@ -399,6 +399,8 @@
     <string name="pref_title_autoisf_meal_dose_lunch_off">Dose for a usual lunch on a day off</string>
     <string name="pref_title_autoisf_meal_dose_dinner_off">Dose for a usual dinner on a day off</string>
     <string name="pref_summary_autoisf_meal_dose_value">Insulin given at the start of this meal. 0 gives no dose: the meal is only noted, so a dose can be suggested later. The max bolus of AAPS also limits it.</string>
+    <string name="pref_title_autoisf_basal_check">Basal check</string>
+    <string name="pref_summary_autoisf_basal_check">Shows the Basal check card on the AutoISF screen. The card looks through the last days for hours in which only basal worked, and shows for each hour of the profile whether its basal fits. It only reads: the loop does not use it, and the profile is not changed.</string>
     <string name="pref_title_autoisf_steps_phone_source">Use the phone as step source</string>
     <string name="pref_summary_autoisf_steps_phone_source">On: the step rules use only the steps counted by the phone (needs the Physical activity permission). Off: they use only the steps sent by your watch. The two are never mixed. The phone also stores its steps, so the automation trigger "Steps count" works without a watch. The loop log line "steps (phone)" or "steps (watch)" shows which source was used.</string>
     <string name="pref_title_autoisf_steps_sport_guard">Sport guard</string>

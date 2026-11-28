@@ -10,6 +10,9 @@ import app.aaps.core.interfaces.rx.bus.RxBus
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.ui.compose.ComposablePluginContent
 import app.aaps.core.ui.compose.ToolbarConfig
+import app.aaps.plugins.aps.openAPSAutoISF.basalCheck.BasalCheck
+import app.aaps.plugins.aps.openAPSAutoISF.basalCheck.BasalCheckCard
+import app.aaps.plugins.aps.openAPSAutoISF.basalCheck.BasalCheckViewModel
 import app.aaps.plugins.aps.openAPSAutoISF.logAnalysis.AutoIsfLogAnalysis
 import app.aaps.plugins.aps.openAPSAutoISF.logAnalysis.AutoIsfLogAnalysisCard
 import app.aaps.plugins.aps.openAPSAutoISF.logAnalysis.AutoIsfLogAnalysisViewModel
@@ -25,7 +28,9 @@ class OpenAPSComposeContent(
     /** Only AutoISF has it. Null hides the log analysis card. */
     private val logAnalysis: AutoIsfLogAnalysis? = null,
     /** Only AutoISF has it. Null hides the meal dose card. */
-    private val mealDose: MealDose? = null
+    private val mealDose: MealDose? = null,
+    /** Only AutoISF has it. Null hides the basal check card. */
+    private val basalCheck: BasalCheck? = null
 ) : ComposablePluginContent {
 
     @Composable
@@ -57,13 +62,19 @@ class OpenAPSComposeContent(
         }
         val mealState = mealViewModel?.uiState?.collectAsStateWithLifecycle()
 
+        val basalViewModel = basalCheck?.let { check ->
+            remember { BasalCheckViewModel(basalCheck = check, rh = rh, scope = scope) }
+        }
+        val basalState = basalViewModel?.uiState?.collectAsStateWithLifecycle()
+
         val hasMealCard = mealViewModel != null && mealState != null
         val hasLogCard = logViewModel != null && logState != null
+        val hasBasalCard = basalViewModel != null && basalState != null
 
         OpenAPSScreen(
             state = state.value,
             onRefresh = viewModel::onRefresh,
-            header = if (hasMealCard || hasLogCard) {
+            header = if (hasMealCard || hasLogCard || hasBasalCard) {
                 {
                     // The meal dose card is first: its button is used at every meal.
                     if (mealViewModel != null && mealState != null) {
@@ -88,6 +99,13 @@ class OpenAPSComposeContent(
                             onApplyClick = logViewModel::onApplyClick,
                             onApplyConfirm = logViewModel::onApplyConfirm,
                             onApplyDismiss = logViewModel::onApplyDismiss
+                        )
+                    }
+                    // The basal check is last: it is looked at once in a while, not every day.
+                    if (basalViewModel != null && basalState != null) {
+                        BasalCheckCard(
+                            state = basalState.value,
+                            onCheck = basalViewModel::onCheck
                         )
                     }
                 }

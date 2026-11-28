@@ -255,6 +255,19 @@ enum class BooleanKey(
         dependency = ApsAutoIsfMealDose,
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
     ),
+    /**
+     * Shows the "Basal check" card on the AutoISF screen. The card looks through the last days for hours in
+     * which only basal worked, and shows for each hour of the profile whether its basal fits. It only
+     * reads: the loop does not use it, and the profile is not changed.
+     */
+    ApsAutoIsfBasalCheck(
+        "autoISF_basal_check_enabled",
+        false,
+        KeysStrings.pref_title_autoisf_basal_check,
+        KeysStrings.pref_summary_autoisf_basal_check,
+        defaultedBySM = true,
+        sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
+    ),
     /** On: the step rules use only the phone's own step sensor (stored like a watch would). Off: only the watch. Needs the activity permission. */
     ApsAutoIsfStepsPhoneSource(
         "autoISF_steps_phone_source",

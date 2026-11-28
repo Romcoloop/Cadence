@@ -58,6 +58,7 @@ import app.aaps.plugins.aps.events.EventOpenAPSUpdateGui
 import app.aaps.plugins.aps.events.EventResetOpenAPSGui
 import app.aaps.plugins.aps.keys.ApsIntentKey
 import app.aaps.plugins.aps.openAPSAutoISF.logAnalysis.AutoIsfLogAnalysis
+import app.aaps.plugins.aps.openAPSAutoISF.basalCheck.BasalCheck
 import app.aaps.plugins.aps.openAPSAutoISF.mealDose.MealDose
 import app.aaps.plugins.aps.openAPSAutoISF.steps.AutoIsfSteps
 import app.aaps.plugins.aps.openAPSAutoISF.steps.PhoneStepCounter
@@ -108,7 +109,8 @@ open class OpenAPSAutoISFPlugin(
     private val ch: ConcentrationHelper,
     private val autoIsfLogAnalysis: AutoIsfLogAnalysis,
     private val phoneStepCounter: PhoneStepCounter,
-    private val mealDose: MealDose
+    private val mealDose: MealDose,
+    private val basalCheck: BasalCheck
 ) : PluginBaseWithPreferences(
     PluginDescription()
         .mainType(PluginType.APS)
@@ -119,7 +121,8 @@ open class OpenAPSAutoISFPlugin(
                 rh = rh,
                 dateUtil = dateUtil,
                 logAnalysis = autoIsfLogAnalysis.takeIf { it.available },
-                mealDose = mealDose.takeIf { it.available }
+                mealDose = mealDose.takeIf { it.available },
+                basalCheck = basalCheck.takeIf { it.available }
             )
         }
         .icon(IcPluginOpenAPS)
@@ -1026,6 +1029,14 @@ open class OpenAPSAutoISFPlugin(
                     BooleanKey.ApsAutoIsfMealDoseDays,
                     DoubleKey.ApsAutoIsfMealDoseLunchOff,
                     DoubleKey.ApsAutoIsfMealDoseDinnerOff
+                )
+            ),
+            PreferenceSubScreenDef(
+                key = "auto_isf_basal_check",
+                title = ApsStrings.autoisf_basal_check,
+                summary = ApsStrings.autoisf_basal_check_summary,
+                items = listOf(
+                    BooleanKey.ApsAutoIsfBasalCheck
                 )
             ),
             PreferenceSubScreenDef(
