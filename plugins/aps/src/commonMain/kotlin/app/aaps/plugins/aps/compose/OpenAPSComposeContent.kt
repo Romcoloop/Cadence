@@ -97,6 +97,7 @@ class OpenAPSComposeContent(
                             onHoursChange = logViewModel::onHoursChange,
                             onAnalyze = logViewModel::onAnalyze,
                             onApplyClick = logViewModel::onApplyClick,
+                            onStepClick = logViewModel::onStepClick,
                             onApplyConfirm = logViewModel::onApplyConfirm,
                             onApplyDismiss = logViewModel::onApplyDismiss
                         )

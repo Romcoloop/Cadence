@@ -7,6 +7,7 @@ import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.interfaces.utils.DecimalFormatter
 import app.aaps.core.keys.interfaces.TextRef
 import app.aaps.core.keys.interfaces.Preferences
+import app.aaps.plugins.aps.openAPSAutoISF.AutoIsfEasy
 import app.aaps.plugins.aps.openAPSAutoISF.AutoIsfValues
 import dev.zacsweers.metro.Inject
 import kotlinx.coroutines.Dispatchers
@@ -42,9 +43,11 @@ data class AutoIsfLogAnalysisResult(
     val valuesChanged: Boolean = false,
     /**
      * Easy tuning is on: the loop uses the values of the two sliders, so a change of a setting
-     * would do nothing. No suggestion is made.
+     * would do nothing. No suggestion for a setting is made; see [easySteps].
      */
-    val easyTuning: Boolean = false
+    val easyTuning: Boolean = false,
+    /** With easy tuning on: the sliders the analysis would move by one step. Empty with it off. */
+    val easySteps: List<AutoIsfEasyStep> = emptyList()
 )
 
 /** Result of [AutoIsfLogAnalysis.apply]. */
@@ -61,8 +64,9 @@ enum class AutoIsfApplyResult {
  *
  * It looks at the last hours before now (as many as the user chooses), whatever happened in them: the numbers of the
  * runs, the SMBs before a low, and a suggestion. A suggestion is made only when the last run used
- * the values that are stored now, and not while easy tuning is on; [apply] writes to the AutoISF
- * settings.
+ * the values that are stored now. With easy tuning off it is a new value for a setting, and [apply]
+ * writes to the AutoISF settings. With easy tuning on it is one step of a slider, and [apply] moves
+ * the slider.
  *
  * Nothing is ever changed without the user: [apply] is only called from a button, after a
  * confirmation dialog.
@@ -111,8 +115,10 @@ class AutoIsfLogAnalysis(
         val current = currentValues()
         val valuesChanged = !usedValues(inTime.last(), current)
         val full = analyzer.analyze(inTime, from, current, MIN_HOURS_RECENT)
-        val report = if (easy || valuesChanged || !recent.used) full.copy(suggestions = emptyList()) else full
-        return AutoIsfLogAnalysisResult(files, hours, recent, values(), report, valuesChanged = valuesChanged, easyTuning = easy)
+        val canSuggest = !valuesChanged && recent.used
+        val report = if (easy || !canSuggest) full.copy(suggestions = emptyList()) else full
+        val easySteps = if (easy && canSuggest) AutoIsfEasyAdvice.steps(full.suggestions, settings.riseStep, settings.plateauStep) else emptyList()
+        return AutoIsfLogAnalysisResult(files, hours, recent, values(), report, valuesChanged = valuesChanged, easyTuning = easy, easySteps = easySteps)
     }
 
     /** All 15 numbers the loop uses now, in the order of the settings screens. */
@@ -140,6 +146,22 @@ class AutoIsfLogAnalysis(
         val value = suggestion.param.clamp(suggestion.suggested)
         preferences.put(key, value)
         aapsLogger.info(LTag.APS, "AutoISF log analysis: ${key.key} changed by user from $now to $value (${suggestion.reason})")
+        return AutoIsfApplyResult.Applied
+    }
+
+    /**
+     * Moves a slider of easy tuning by the one step the analysis suggested. Not while easy tuning
+     * is off (the loop would not use the slider), and not when the slider was moved after the
+     * analysis.
+     */
+    fun apply(step: AutoIsfEasyStep): AutoIsfApplyResult {
+        if (!settings.easy) return AutoIsfApplyResult.ChangedMeanwhile
+        val key = step.slider.key
+        val now = preferences.get(key)
+        if (now != step.from) return AutoIsfApplyResult.ChangedMeanwhile
+        val value = step.to.coerceIn(AutoIsfEasy.MIN_STEP, AutoIsfEasy.MAX_STEP)
+        preferences.put(key, value)
+        aapsLogger.info(LTag.APS, "AutoISF log analysis: easy tuning ${key.key} moved by user from $now to $value (${step.reason})")
         return AutoIsfApplyResult.Applied
     }
 

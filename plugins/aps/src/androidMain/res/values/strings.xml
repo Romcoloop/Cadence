@@ -113,6 +113,7 @@
     <!--    autoISF -->
     <string name="autoISF_settings_title">AutoISF settings</string>
     <string name="smb_delivery_settings_title">SMB delivery settings</string>
+    <string name="autoisf_smb_sensitivity_title">SMB and sensitivity</string>
 
     <string name="autoisf_steps_title">Steps and activity</string>
     <string name="autoisf_steps_summary">Pick the step source (phone or watch), and make dosing more careful during and after activity</string>
@@ -121,7 +122,7 @@
 
     <!--    autoISF log analysis -->
     <string name="autoisf_log_analysis">AutoISF log analysis</string>
-    <string name="autoisf_log_analysis_info">Looks at the last hours you choose (1 to 24, slide or tap 3 h or 6 h) in the AAPS log, whatever happened in them, and shows what AutoISF did and the values it used. A suggestion is careful, but it comes from a few hours only and it is just a help: you decide.</string>
+    <string name="autoisf_log_analysis_info">Looks at the last hours you choose in the AAPS log, whatever happened in them: tap 3 h or 6 h, or slide to 1 to 24 hours and tap Analyze. It shows what to change, and under Details what AutoISF did and the values it used. A suggestion is careful, but it comes from a few hours only and it is just a help: you decide.</string>
     <string name="autoisf_log_analyze">Analyze</string>
     <string name="autoisf_log_hours" comment="The number of hours that are analyzed, on a button and as a label. %1$d=number of hours. Example: 3 h">%1$d h</string>
     <string name="autoisf_log_running">Reading the logs…</string>
@@ -164,7 +165,14 @@
     <string name="autoisf_log_title_recent" comment="%1$d=number of hours. Example: Last 3 h">Last %1$d h</string>
     <string name="autoisf_log_parameters_now">Values in use now</string>
     <string name="autoisf_log_values_changed">The AutoISF settings stored now are not the ones the last loop run used, so no suggestion is made. Run the analysis again after the next loop run.</string>
-    <string name="autoisf_log_easy_tuning">Easy tuning is on, so the loop uses the values of the two sliders and no suggestion is made. Move a slider, or switch easy tuning off to change each value.</string>
+    <string name="autoisf_log_easy_no_step">Easy tuning is on. Nothing in this time says that a slider should move.</string>
+    <string name="autoisf_log_easy_left" comment="A suggestion to move a slider of easy tuning one step to the left. %1$s=the step now, %2$s=the new step. Example: One step to the left (milder): +1 → 0">One step to the left (milder): %1$s → %2$s</string>
+    <string name="autoisf_log_easy_right" comment="A suggestion to move a slider of easy tuning one step to the right. %1$s=the step now, %2$s=the new step. Example: One step to the right (harder): 0 → +1">One step to the right (harder): %1$s → %2$s</string>
+    <string name="autoisf_log_easy_apply_confirm" comment="%1$s=name of the slider, %2$s=the step now, %3$s=the new step. Example: Move the slider Rise from +1 to 0?">Move the slider %1$s from %2$s to %3$s? The suggestion comes from a few hours only. The loop will use the new step at the next run.</string>
+    <string name="autoisf_log_easy_reason_rise_lows" comment="%1$d=number of such SMBs, %2$d=number of all SMBs before a low">%1$d of %2$d SMBs before a low (or a predicted low) came while glucose rose fast, and the rise did not go on.</string>
+    <string name="autoisf_log_easy_reason_plateau_lows" comment="%1$d=number of such SMBs, %2$d=number of all SMBs before a low">%1$d of %2$d SMBs before a low (or a predicted low) came because glucose was high, not because it rose.</string>
+    <string name="autoisf_log_easy_reason_plateau_highs" comment="%1$d=number of such loop runs, %2$d=number of all loop runs with high glucose">No lows in this time. In %1$d of %2$d loop runs with high glucose, the height of glucose was what the loop acted on most.</string>
+    <string name="autoisf_log_details" comment="Title of a row that opens the facts and the values behind a suggestion">Details</string>
     <string name="autoisf_log_changed_meanwhile">This setting was changed after the analysis. Nothing was saved. Run the analysis again.</string>
 
     <!--    autoISF meal dose -->
@@ -201,6 +209,7 @@
     <string name="autoisf_meal_failed" comment="%1$s=the reason AAPS gave">The dose was not given: %1$s</string>
     <string name="autoisf_meal_waiting" comment="%1$s=dose with unit, %2$s=name of the meal, %3$s=time of day, %4$s=why the dose waits, a full sentence. Example: 2.20 U for Lunch waits until 12:45. Glucose is below target.">%1$s for %2$s waits until %3$s. %4$s</string>
     <string name="autoisf_meal_cancel">Cancel the dose</string>
+    <string name="autoisf_meal_suggestion_hint">A new dose is suggested. Open the card to see it.</string>
     <string name="autoisf_meal_cancelled">The dose was cancelled. The meal is not noted.</string>
     <string name="autoisf_meal_no_dose">no dose</string>
     <string name="autoisf_meal_meals_noted" comment="%1$d=meals that can be used so far, %2$d=meals needed. Example: 3 of 5 usual meals for a suggestion">%1$d of %2$d usual meals for a suggestion</string>

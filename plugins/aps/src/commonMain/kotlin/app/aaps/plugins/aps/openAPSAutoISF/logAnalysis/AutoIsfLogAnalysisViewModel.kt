@@ -6,6 +6,7 @@ import app.aaps.core.interfaces.resources.TextResolver
 import app.aaps.core.ui.CoreUiStrings
 import app.aaps.plugins.aps.ApsStrings
 import app.aaps.plugins.aps.compose.KeyValueRow
+import app.aaps.plugins.aps.openAPSAutoISF.AutoIsfEasy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,6 +18,17 @@ import kotlinx.coroutines.launch
 @Immutable
 data class AutoIsfSuggestionUi(
     val suggestion: AutoIsfSuggestion,
+    val title: String,
+    val change: String,
+    val reason: String,
+    val applied: Boolean = false
+)
+
+/** "Move this slider one step", as the card shows it while easy tuning is on. */
+@Immutable
+data class AutoIsfEasyStepUi(
+    val step: AutoIsfEasyStep,
+    /** Name of the slider. */
     val title: String,
     val change: String,
     val reason: String,
@@ -39,8 +51,12 @@ data class AutoIsfLogUiState(
     val notes: List<String> = emptyList(),
     val events: List<String> = emptyList(),
     val suggestions: List<AutoIsfSuggestionUi> = emptyList(),
+    /** With easy tuning on: the sliders to move by one step. */
+    val easySteps: List<AutoIsfEasyStepUi> = emptyList(),
     /** Suggestion waiting for the user to confirm it in a dialog. */
     val pendingApply: AutoIsfSuggestionUi? = null,
+    /** Step of a slider waiting for the user to confirm it in a dialog. */
+    val pendingStep: AutoIsfEasyStepUi? = null,
     val confirmText: String = "",
     val message: String? = null
 )
@@ -83,11 +99,21 @@ class AutoIsfLogAnalysisViewModel(
         _uiState.update { it.copy(pendingApply = item, confirmText = confirm) }
     }
 
+    fun onStepClick(item: AutoIsfEasyStepUi) {
+        val confirm = rh.gs(ApsStrings.autoisf_log_easy_apply_confirm, item.title, AutoIsfEasy.stepText(item.step.from), AutoIsfEasy.stepText(item.step.to))
+        _uiState.update { it.copy(pendingStep = item, confirmText = confirm) }
+    }
+
     fun onApplyDismiss() {
-        _uiState.update { it.copy(pendingApply = null) }
+        _uiState.update { it.copy(pendingApply = null, pendingStep = null) }
     }
 
     fun onApplyConfirm() {
+        val step = _uiState.value.pendingStep
+        if (step != null) {
+            confirmStep(step)
+            return
+        }
         val item = _uiState.value.pendingApply ?: return
         when (analysis.apply(item.suggestion)) {
             AutoIsfApplyResult.Applied          -> _uiState.update { state ->
@@ -102,6 +128,22 @@ class AutoIsfLogAnalysisViewModel(
 
             AutoIsfApplyResult.ChangedMeanwhile -> _uiState.update {
                 it.copy(pendingApply = null, message = rh.gs(ApsStrings.autoisf_log_changed_meanwhile))
+            }
+        }
+    }
+
+    private fun confirmStep(item: AutoIsfEasyStepUi) {
+        when (analysis.apply(item.step)) {
+            AutoIsfApplyResult.Applied          -> _uiState.update { state ->
+                state.copy(
+                    pendingStep = null,
+                    message = rh.gs(ApsStrings.autoisf_log_saved),
+                    easySteps = state.easySteps.map { if (it.step == item.step) it.copy(applied = true) else it }
+                )
+            }
+
+            AutoIsfApplyResult.ChangedMeanwhile -> _uiState.update {
+                it.copy(pendingStep = null, message = rh.gs(ApsStrings.autoisf_log_changed_meanwhile))
             }
         }
     }
@@ -148,15 +190,16 @@ class AutoIsfLogAnalysisViewModel(
         )
 
         val notes = buildList {
-            if (result.easyTuning) add(rh.gs(ApsStrings.autoisf_log_easy_tuning))
-            else if (result.valuesChanged) add(rh.gs(ApsStrings.autoisf_log_values_changed))
+            if (result.valuesChanged) add(rh.gs(ApsStrings.autoisf_log_values_changed))
             if (recent.hadTempTarget) add(rh.gs(ApsStrings.autoisf_log_meal_temp_target))
             if (recent.incomplete) add(rh.gs(ApsStrings.autoisf_log_meal_incomplete))
             report.settingsChangedAt?.let { add(rh.gs(ApsStrings.autoisf_log_settings_changed, dateUtil.dateAndTimeString(it))) }
-            if (recent.used && !result.valuesChanged && !result.easyTuning) {
+            if (recent.used && !result.valuesChanged) {
                 if (!report.enoughData)
                     add(rh.gs(ApsStrings.autoisf_log_not_enough_data, rh.gs(CoreUiStrings.format_hours, stats.hours), rh.gs(CoreUiStrings.format_hours, AutoIsfLogAnalysis.MIN_HOURS_RECENT)))
-                else if (report.suggestions.isEmpty()) add(rh.gs(ApsStrings.autoisf_log_no_suggestions))
+                else if (result.easyTuning) {
+                    if (result.easySteps.isEmpty()) add(rh.gs(ApsStrings.autoisf_log_easy_no_step))
+                } else if (report.suggestions.isEmpty()) add(rh.gs(ApsStrings.autoisf_log_no_suggestions))
             }
         }
 
@@ -182,6 +225,20 @@ class AutoIsfLogAnalysisViewModel(
             )
         }
 
+        val easySteps = result.easySteps.map { step ->
+            val left = step.to < step.from
+            AutoIsfEasyStepUi(
+                step = step,
+                title = rh.gs(step.slider.key.title),
+                change = rh.gs(
+                    if (left) ApsStrings.autoisf_log_easy_left else ApsStrings.autoisf_log_easy_right,
+                    AutoIsfEasy.stepText(step.from),
+                    AutoIsfEasy.stepText(step.to)
+                ),
+                reason = rh.gs(easyReasonText(step.reason), step.events, step.ofEvents)
+            )
+        }
+
         val parameters = result.values.map { item ->
             val suggestion = item.param?.let { param -> report.suggestions.firstOrNull { it.param == param } }
             val now = if (item.whole) df.to0Decimal(item.value) else item.param?.let { value(it, item.value) } ?: df.to2Decimal(item.value)
@@ -199,8 +256,20 @@ class AutoIsfLogAnalysisViewModel(
             parameters = parameters,
             notes = notes,
             events = events,
-            suggestions = suggestions
+            suggestions = suggestions,
+            easySteps = easySteps
         )
+    }
+
+    /**
+     * Why a slider should move, in plain words: the people easy tuning is for do not know the names
+     * of the AutoISF factors. Only the reasons [AutoIsfEasyAdvice] can give have their own text.
+     */
+    private fun easyReasonText(reason: AutoIsfSuggestionReason) = when (reason) {
+        AutoIsfSuggestionReason.LowsAfterAcceDrivenSmb -> ApsStrings.autoisf_log_easy_reason_rise_lows
+        AutoIsfSuggestionReason.LowsAfterBgDrivenSmb   -> ApsStrings.autoisf_log_easy_reason_plateau_lows
+        AutoIsfSuggestionReason.HighsWithWeakBgIsf     -> ApsStrings.autoisf_log_easy_reason_plateau_highs
+        else                                           -> reasonText(reason)
     }
 
     private fun value(param: AutoIsfParam, value: Double): String =

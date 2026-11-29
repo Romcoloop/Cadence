@@ -953,70 +953,16 @@ open class OpenAPSAutoISFPlugin(
         key = "openapsautoisf_settings",
         title = ApsStrings.openaps_auto_isf,
         items = listOf(
-            // Easy tuning: the switch and its two sliders. While it is on, the sections "AutoISF
-            // settings" and "SMB delivery settings" are hidden by the visibility rule of their keys.
+            // The screen is short on purpose: easy tuning, the three settings everybody has to set,
+            // and one row for each section. Easy tuning is the switch and its two sliders. While it
+            // is on, the sections "AutoISF settings" and "SMB delivery settings" are hidden by the
+            // visibility rule of their keys.
             BooleanKey.ApsAutoIsfEasyMode,
             IntKey.ApsAutoIsfEasyRise,
             IntKey.ApsAutoIsfEasyPlateau,
             DoubleKey.ApsMaxBasal,
             DoubleKey.ApsSmbMaxIob,
-            BooleanKey.ApsUseAutosens,
-            BooleanKey.ApsSensitivityRaisesTarget,
-            BooleanKey.ApsResistanceLowersTarget,
-            BooleanKey.ApsAutoIsfHighTtRaisesSens,
-            BooleanKey.ApsAutoIsfLowTtLowersSens,
-            IntKey.ApsAutoIsfHalfBasalExerciseTarget,
             BooleanKey.ApsUseSmb,
-            BooleanKey.ApsUseSmbWithHighTt,
-            BooleanKey.ApsUseSmbAnySensor,
-            BooleanKey.ApsUseSmbAlways,
-            BooleanKey.ApsUseSmbWithCob,
-            BooleanKey.ApsUseSmbWithLowTt,
-            BooleanKey.ApsUseSmbAfterCarbs,
-            BooleanKey.ApsUseUam,
-            IntKey.ApsMaxSmbFrequency,
-            IntKey.ApsMaxMinutesOfBasalToLimitSmb,
-            IntKey.ApsUamMaxMinutesOfBasalToLimitSmb,
-            IntKey.ApsCarbsRequestThreshold,
-            PreferenceSubScreenDef(
-                key = "absorption_smb_advanced",
-                title = CoreUiStrings.advanced_settings_title,
-                items = listOf(
-                    ApsIntentKey.LinkToDocs,
-                    BooleanKey.ApsAlwaysUseShortDeltas,
-                    DoubleKey.ApsMaxDailyMultiplier,
-                    DoubleKey.ApsMaxCurrentBasalMultiplier
-                )
-            ),
-            PreferenceSubScreenDef(
-                key = "auto_isf_settings",
-                title = ApsStrings.autoISF_settings_title,
-                items = listOf(
-                    BooleanKey.ApsUseAutoIsfWeights,
-                    DoubleKey.ApsAutoIsfMin,
-                    DoubleKey.ApsAutoIsfMax,
-                    DoubleKey.ApsAutoIsfBgAccelWeight,
-                    DoubleKey.ApsAutoIsfBgBrakeWeight,
-                    DoubleKey.ApsAutoIsfLowBgWeight,
-                    DoubleKey.ApsAutoIsfHighBgWeight,
-                    DoubleKey.ApsAutoIsfPpWeight,
-                    DoubleKey.ApsAutoIsfBgBlendWeight,
-                    DoubleKey.ApsAutoIsfDuraWeight,
-                    IntKey.ApsAutoIsfIobThPercent
-                )
-            ),
-            PreferenceSubScreenDef(
-                key = "smb_delivery_settings",
-                title = ApsStrings.smb_delivery_settings_title,
-                items = listOf(
-                    DoubleKey.ApsAutoIsfSmbDeliveryRatio,
-                    DoubleKey.ApsAutoIsfSmbDeliveryRatioMin,
-                    DoubleKey.ApsAutoIsfSmbDeliveryRatioMax,
-                    DoubleKey.ApsAutoIsfSmbDeliveryRatioBgRange,
-                    DoubleKey.ApsAutoIsfSmbMaxRangeExtension,
-                    BooleanKey.ApsAutoIsfSmbOnEvenTarget
-                )
-            ),
             PreferenceSubScreenDef(
                 key = "auto_isf_meal_dose",
                 title = ApsStrings.autoisf_meal_dose,
@@ -1057,6 +1003,71 @@ open class OpenAPSAutoISFPlugin(
                     IntKey.ApsAutoIsfStepsWakeSteps,
                     IntKey.ApsAutoIsfStepsWakeStartHour,
                     IntKey.ApsAutoIsfStepsWakeEndHour
+                )
+            ),
+            // The other switches and limits of the loop. They were on the first screen before. Most
+            // of them are shared with the other OpenAPS plugins, so they cannot be hidden by a rule
+            // of easy tuning: they stay in this one row, with easy tuning on or off.
+            PreferenceSubScreenDef(
+                key = "auto_isf_smb_sensitivity",
+                title = ApsStrings.autoisf_smb_sensitivity_title,
+                items = listOf(
+                    BooleanKey.ApsUseSmbWithHighTt,
+                    BooleanKey.ApsUseSmbAnySensor,
+                    BooleanKey.ApsUseSmbAlways,
+                    BooleanKey.ApsUseSmbWithCob,
+                    BooleanKey.ApsUseSmbWithLowTt,
+                    BooleanKey.ApsUseSmbAfterCarbs,
+                    BooleanKey.ApsUseUam,
+                    IntKey.ApsMaxSmbFrequency,
+                    IntKey.ApsMaxMinutesOfBasalToLimitSmb,
+                    IntKey.ApsUamMaxMinutesOfBasalToLimitSmb,
+                    IntKey.ApsCarbsRequestThreshold,
+                    BooleanKey.ApsUseAutosens,
+                    BooleanKey.ApsSensitivityRaisesTarget,
+                    BooleanKey.ApsResistanceLowersTarget,
+                    BooleanKey.ApsAutoIsfHighTtRaisesSens,
+                    BooleanKey.ApsAutoIsfLowTtLowersSens,
+                    IntKey.ApsAutoIsfHalfBasalExerciseTarget
+                )
+            ),
+            PreferenceSubScreenDef(
+                key = "auto_isf_settings",
+                title = ApsStrings.autoISF_settings_title,
+                items = listOf(
+                    BooleanKey.ApsUseAutoIsfWeights,
+                    DoubleKey.ApsAutoIsfMin,
+                    DoubleKey.ApsAutoIsfMax,
+                    DoubleKey.ApsAutoIsfBgAccelWeight,
+                    DoubleKey.ApsAutoIsfBgBrakeWeight,
+                    DoubleKey.ApsAutoIsfLowBgWeight,
+                    DoubleKey.ApsAutoIsfHighBgWeight,
+                    DoubleKey.ApsAutoIsfPpWeight,
+                    DoubleKey.ApsAutoIsfBgBlendWeight,
+                    DoubleKey.ApsAutoIsfDuraWeight,
+                    IntKey.ApsAutoIsfIobThPercent
+                )
+            ),
+            PreferenceSubScreenDef(
+                key = "smb_delivery_settings",
+                title = ApsStrings.smb_delivery_settings_title,
+                items = listOf(
+                    DoubleKey.ApsAutoIsfSmbDeliveryRatio,
+                    DoubleKey.ApsAutoIsfSmbDeliveryRatioMin,
+                    DoubleKey.ApsAutoIsfSmbDeliveryRatioMax,
+                    DoubleKey.ApsAutoIsfSmbDeliveryRatioBgRange,
+                    DoubleKey.ApsAutoIsfSmbMaxRangeExtension,
+                    BooleanKey.ApsAutoIsfSmbOnEvenTarget
+                )
+            ),
+            PreferenceSubScreenDef(
+                key = "absorption_smb_advanced",
+                title = CoreUiStrings.advanced_settings_title,
+                items = listOf(
+                    ApsIntentKey.LinkToDocs,
+                    BooleanKey.ApsAlwaysUseShortDeltas,
+                    DoubleKey.ApsMaxDailyMultiplier,
+                    DoubleKey.ApsMaxCurrentBasalMultiplier
                 )
             )
         ),

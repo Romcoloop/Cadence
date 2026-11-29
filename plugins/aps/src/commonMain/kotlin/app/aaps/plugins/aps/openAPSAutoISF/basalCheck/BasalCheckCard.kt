@@ -10,15 +10,16 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import app.aaps.core.ui.compose.AapsCard
 import app.aaps.core.ui.compose.AapsSpacing
 import app.aaps.core.ui.compose.stringResource
 import app.aaps.plugins.aps.ApsStrings
+import app.aaps.plugins.aps.compose.ExpandHeader
 
 /**
  * The "Basal check" card on the AutoISF plugin screen: a button that runs the check, and the hours of
@@ -34,58 +35,61 @@ fun BasalCheckCard(
 ) {
     if (!state.enabled) return
 
+    // The card starts closed, as one row with the title: the check is looked at once in a while.
+    val open = remember { mutableStateOf(false) }
+
     AapsCard(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(AapsSpacing.extraLarge),
             verticalArrangement = Arrangement.spacedBy(AapsSpacing.medium)
         ) {
-            Text(
-                text = stringResource(ApsStrings.autoisf_basal_check),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.semantics { heading() }
+            ExpandHeader(
+                title = stringResource(ApsStrings.autoisf_basal_check),
+                expanded = open.value,
+                onToggle = { open.value = !open.value }
             )
-            Text(
-                text = stringResource(
-                    ApsStrings.autoisf_basal_check_info,
-                    BasalCheckRules.LOOK_BACK_DAYS,
-                    BasalCheckRules.HOURS_AFTER_BOLUS,
-                    BasalCheckRules.HOURS_AFTER_CARBS
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(AapsSpacing.medium),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            if (open.value) {
                 Text(
-                    text = state.summary,
+                    text = stringResource(
+                        ApsStrings.autoisf_basal_check_info,
+                        BasalCheckRules.LOOK_BACK_DAYS,
+                        BasalCheckRules.HOURS_AFTER_BOLUS,
+                        BasalCheckRules.HOURS_AFTER_CARBS
+                    ),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Button(onClick = onCheck, enabled = !state.busy) {
-                    Text(stringResource(ApsStrings.autoisf_basal_check_run))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(AapsSpacing.medium),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = state.summary,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Button(onClick = onCheck, enabled = !state.busy) {
+                        Text(stringResource(ApsStrings.autoisf_basal_check_run))
+                    }
                 }
-            }
 
-            state.rows.forEach { row ->
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                BasalCheckRow(row)
-            }
+                state.rows.forEach { row ->
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    BasalCheckRow(row)
+                }
 
-            state.message?.let {
-                Text(text = it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+                state.message?.let {
+                    Text(text = it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
 
-            // Why hours were not used: it shows what keeps the check from saying more.
-            if (state.skipped.isNotEmpty()) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                state.skipped.forEach { line ->
-                    Text(text = line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // Why hours were not used: it shows what keeps the check from saying more.
+                if (state.skipped.isNotEmpty()) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    state.skipped.forEach { line ->
+                        Text(text = line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }

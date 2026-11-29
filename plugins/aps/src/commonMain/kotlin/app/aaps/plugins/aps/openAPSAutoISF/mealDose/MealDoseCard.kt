@@ -13,10 +13,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import app.aaps.core.ui.CoreUiStrings
 import app.aaps.core.ui.compose.AapsCard
@@ -24,6 +24,7 @@ import app.aaps.core.ui.compose.AapsSpacing
 import app.aaps.core.ui.compose.dialogs.OkCancelDialog
 import app.aaps.core.ui.compose.stringResource
 import app.aaps.plugins.aps.ApsStrings
+import app.aaps.plugins.aps.compose.ExpandHeader
 
 /**
  * The "Meal dose" card on the AutoISF plugin screen: the "Eating" button, a dose that waits, and the
@@ -44,22 +45,19 @@ fun MealDoseCard(
 ) {
     if (!state.enabled) return
 
+    // Closed, the card is what a meal needs: the choice of the meal and the button. The text about
+    // how it works and the dose of each meal with its suggestion are under the arrow.
+    val details = remember { mutableStateOf(false) }
+
     AapsCard(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(AapsSpacing.extraLarge),
             verticalArrangement = Arrangement.spacedBy(AapsSpacing.medium)
         ) {
-            Text(
-                text = stringResource(ApsStrings.autoisf_meal_dose),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.semantics { heading() }
-            )
-            Text(
-                text = stringResource(ApsStrings.autoisf_meal_dose_info, MealDoseRules.WAIT_MINUTES),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+            ExpandHeader(
+                title = stringResource(ApsStrings.autoisf_meal_dose),
+                expanded = details.value,
+                onToggle = { details.value = !details.value }
             )
 
             val waiting = state.waiting
@@ -123,13 +121,27 @@ fun MealDoseCard(
                 Text(text = it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
             }
 
-            state.rows.forEach { row ->
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                MealRow(
-                    row = row,
-                    enabled = !state.busy,
-                    onApplyClick = { onApplyClick(row) },
-                    onUndoClick = { onUndoClick(row) }
+            if (details.value) {
+                Text(
+                    text = stringResource(ApsStrings.autoisf_meal_dose_info, MealDoseRules.WAIT_MINUTES),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                state.rows.forEach { row ->
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    MealRow(
+                        row = row,
+                        enabled = !state.busy,
+                        onApplyClick = { onApplyClick(row) },
+                        onUndoClick = { onUndoClick(row) }
+                    )
+                }
+            } else if (state.rows.any { it.suggestion != null }) {
+                // A new dose is suggested, and the row that says so is closed: tell the user.
+                Text(
+                    text = stringResource(ApsStrings.autoisf_meal_suggestion_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary
                 )
             }
         }
