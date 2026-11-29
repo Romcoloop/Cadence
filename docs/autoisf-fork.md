@@ -51,13 +51,18 @@ clock). They were removed: the values stored in the slots are not used any more.
 
 The card on the AutoISF plugin screen reads the log files on the phone (`AndroidAPS.log` and the
 zipped older ones) and shows what AutoISF did in **the last hours**, whatever happened in them. It
-never changes a value by itself.
+never changes a value by itself. The card starts closed, as one row: tap its title to open it.
 
 ### 2.1 Controls
 
 - **Hours:** a slider from 1 to 24 hours, and two quick buttons **3 h** and **6 h**. You do not type
-  anything. The label shows the chosen hours. Changing it clears the result on screen.
-- **Analyze** runs it.
+  anything. The label shows the chosen hours. Changing it clears the result on screen. A quick
+  button also starts the analysis.
+- **Analyze** runs it for the hours of the slider.
+- What to change comes first in the result. The facts of the hours, the values in use and the SMBs
+  before a low are under **Details**.
+- With easy tuning on (chapter 8) a suggestion is one step of a slider, and **Apply** moves the
+  slider.
 - The time looked at is the chosen hours before now. There are no meal times and no search for a
   meal: simply the last hours, with everything in them.
 - **Apply** writes to the AutoISF settings.
@@ -281,8 +286,8 @@ AAPS lets **Enable SMB always** and **Enable SMB after carbs** work only with a 
 filters its values itself (Dexcom G6 and G7, Libre 2, Libre 3, Syai Tag). With any other sensor these two
 are off and hidden, and an SMB is given only with carbs on board or with a low temp target.
 
-The switch **SMB always with any sensor** takes this limit off. It is in the AutoISF settings (and in the
-OpenAPS SMB settings), above "Enable SMB always", and it is **off by default**. This is not a change of
+The switch **SMB always with any sensor** takes this limit off. It is in the AutoISF settings, in the section
+**SMB and sensitivity** (and in the OpenAPS SMB settings), above "Enable SMB always", and it is **off by default**. This is not a change of
 AutoISF, it changes a safety rule of AAPS.
 
 - **It works at once:** "Enable SMB always" and "Enable SMB after carbs" are on by default, and with a
@@ -306,6 +311,10 @@ to learn all of them. It is off by default, and off means exactly as before.
 it the sliders **Rise** and **Plateau**. AAPS **Simple mode** hides all AutoISF settings, so switch
 Simple mode off first, in the AAPS preferences. In Simple mode easy tuning is always off.
 
+The settings screen is short, with easy tuning on or off: easy tuning, **Max basal**, **Max IOB**,
+**Enable SMB**, and one row for each section. The other SMB switches and limits, UAM, autosens and
+the target rules are in the section **SMB and sensitivity**. Nothing was removed.
+
 | Slider | What it means | Left | Right |
 |---|---|---|---|
 | Rise | how hard the loop acts while glucose climbs | milder | harder |
@@ -322,13 +331,17 @@ Each slider has nine steps, from −4 to +4. The middle (0) is the start.
   defaults, and with those AutoISF does almost nothing.
 - The AutoISF weights are used even when the switch *Enable AutoISF weights* is off.
 - The log has a line such as `AutoISF easy tuning: rise +1, plateau 0`.
-- The analysis card (chapter 2) shows the values in use, but makes no suggestion.
+- The analysis card (chapter 2) suggests a step of a slider and not a value: "one step to the left"
+  or "one step to the right", with **Apply**. It moves *Rise* to the left after lows that followed a
+  fast rise, and *Plateau* to the left after lows or to the right after highs that came from the
+  height of glucose. It is always one step. A step can be bigger or smaller than the change the
+  analysis would suggest for the value itself, so look at the table below before you apply it.
 
 **The table.** Slider *Rise*:
 
 | Step | −4 | −3 | −2 | −1 | 0 | +1 | +2 | +3 | +4 |
 |---|---|---|---|---|---|---|---|---|---|
-| bgAccel_ISF_weight | 0.05 | 0.08 | 0.10 | 0.12 | 0.15 | 0.19 | 0.22 | 0.26 | 0.30 |
+| bgAccel_ISF_weight | 0.05 | 0.08 | 0.10 | 0.12 | 0.15 | 0.19 | 0.22 | 0.26 | 0.40 |
 | pp_ISF_weight | 0.010 | 0.015 | 0.020 | 0.025 | 0.030 | 0.035 | 0.040 | 0.050 | 0.060 |
 | bgBrake_ISF_weight | 0.12 | 0.12 | 0.11 | 0.11 | 0.10 | 0.10 | 0.09 | 0.09 | 0.08 |
 
@@ -336,11 +349,13 @@ Slider *Plateau*:
 
 | Step | −4 | −3 | −2 | −1 | 0 | +1 | +2 | +3 | +4 |
 |---|---|---|---|---|---|---|---|---|---|
-| higher_ISFrange_weight | 0.20 | 0.25 | 0.30 | 0.35 | 0.40 | 0.45 | 0.50 | 0.55 | 0.60 |
+| higher_ISFrange_weight | 0.20 | 0.25 | 0.30 | 0.35 | 0.40 | 0.50 | 0.60 | 0.70 | 0.80 |
 
 *Plateau* moves only the weight for the height of glucose. It starts to act about 1.1 mmol/l
 (20 mg/dl) above target. With glucose 2.8 mmol/l (50 mg/dl) above target it makes ISF 8 % stronger
-at step −4, 15 % at step 0 and 23 % at step +4.
+at step −4, 15 % at step 0 and 30 % at step +4. A step above 0 is twice as big as a step below 0.
+The factor never goes above the limit `autoISF_max` (40 %): step +2 reaches the limit about
+4.7 mmol/l (85 mg/dl) above target, step +4 about 3.3 mmol/l (60 mg/dl) above target.
 
 Fixed, no slider changes them:
 
@@ -349,7 +364,7 @@ Fixed, no slider changes them:
 | autoISF_max | 1.4 | the limit of every factor |
 | autoISF_min | 0.7 | |
 | lower_ISFrange_weight | 0.3 | |
-| dura_ISF_weight | 0.03 | how long a plateau lasts; not on the slider, because on a plateau the height of glucose nearly always decides |
+| dura_ISF_weight | 0.05 | how long a plateau lasts; not on the slider, because on a plateau the height of glucose nearly always decides |
 | Blended BG ISF weight | 0.0 | off |
 | iob_threshold_percent | 80 % | works only with *SMB on even target* on, as always |
 | smb_delivery_ratio_min | 0.5 | at target and below |
@@ -382,7 +397,9 @@ chapter is active.
 
 **Where:** settings of the OpenAPS AutoISF plugin → **Meal dose**: the switch, and one dose each for a
 usual breakfast, lunch and dinner (0 to 10 U, 0 = no dose). With the switch on, the AutoISF plugin
-screen shows the card **Meal dose**. AAPS Simple mode hides the settings, and in Simple mode the meal
+screen shows the card **Meal dose**: the choice of the meal and the button **Eating**. Tap the title
+of the card to see how it works and the dose of each meal with its suggestion. While that part is
+closed, the card says when a new dose is suggested. AAPS Simple mode hides the settings, and in Simple mode the meal
 dose is off.
 
 **A short way to the card:** the QuickLaunch buttons on the main screen can open a plugin screen.
@@ -621,8 +638,8 @@ button that changes the profile. It is off by default.
 > on all IOB in 10.1 was added for that. This rule is not yet confirmed on a phone.
 
 **Where:** settings of the OpenAPS AutoISF plugin → **Basal check**: one switch. With the switch on,
-the AutoISF plugin screen shows the card **Basal check**, below the analysis card. Tap **Check** to
-run it; it does not run by itself. AAPS Simple mode hides the setting, and in Simple mode the card is
+the AutoISF plugin screen shows the card **Basal check**, below the analysis card. It starts closed:
+tap its title to open it, then tap **Check** to run it; it does not run by itself. AAPS Simple mode hides the setting, and in Simple mode the card is
 off.
 
 ### 10.1 Which hours count

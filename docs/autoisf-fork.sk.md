@@ -52,13 +52,19 @@ odstránené: hodnoty uložené v slotoch sa už nepoužívajú.
 
 Karta na obrazovke pluginu AutoISF číta log súbory v telefóne (`AndroidAPS.log` a staršie
 zazipované) a ukazuje, čo AutoISF robil v **posledných hodinách**, nech sa v nich stalo čokoľvek.
-Sama nikdy žiadnu hodnotu nemení.
+Sama nikdy žiadnu hodnotu nemení. Karta je na začiatku zbalená do jedného riadku: otvoríš ju
+ťuknutím na jej názov.
 
 ### 2.1 Ovládanie
 
 - **Hodiny:** posuvník od 1 do 24 hodín a dve rýchle tlačidlá **3 h** a **6 h**. Nič nepíšeš.
-  Popisok ukazuje zvolené hodiny. Zmena zmaže výsledok na obrazovke.
-- **Analyze** to spustí.
+  Popisok ukazuje zvolené hodiny. Zmena zmaže výsledok na obrazovke. Rýchle tlačidlo analýzu
+  rovno spustí.
+- **Analyze** ju spustí pre hodiny z posuvníka.
+- Vo výsledku je ako prvé to, čo zmeniť. Fakty o hodinách, používané hodnoty a SMB pred poklesom
+  sú pod **Details**.
+- So zapnutým Easy tuningom (kapitola 8) je návrhom jeden krok posuvníka a **Apply** posuvník
+  posunie.
 - Skúmaný čas sú zvolené hodiny pred teraz. Žiadne časy jedál ani hľadanie jedla: jednoducho
   posledné hodiny so všetkým, čo v nich je.
 - **Použiť** zapisuje do nastavení AutoISF.
@@ -281,8 +287,8 @@ AAPS povolí **Enable SMB always** a **Enable SMB after carbs** len so senzorom,
 vyhladzuje (Dexcom G6 a G7, Libre 2, Libre 3, Syai Tag). Pri inom senzore sú tieto dve voľby vypnuté
 a skryté a SMB sa podá len pri aktívnych sacharidoch alebo pri nízkom dočasnom cieli.
 
-Prepínač **SMB always with any sensor** toto obmedzenie zruší. Je v nastaveniach AutoISF (a aj v nastaveniach
-OpenAPS SMB), nad „Enable SMB always“, a je **predvolene vypnutý**. Nie je to zmena AutoISF, mení
+Prepínač **SMB always with any sensor** toto obmedzenie zruší. Je v nastaveniach AutoISF, v sekcii
+**SMB and sensitivity** (a aj v nastaveniach OpenAPS SMB), nad „Enable SMB always“, a je **predvolene vypnutý**. Nie je to zmena AutoISF, mení
 bezpečnostné pravidlo AAPS.
 
 - **Účinkuje hneď:** „Enable SMB always“ a „Enable SMB after carbs“ sú predvolene zapnuté a pri senzore
@@ -306,6 +312,10 @@ nechcú učiť. Predvolene je vypnutý a vypnutý znamená presne ako predtým.
 **Rise** a **Plateau**. **Simple mode** v AAPS skrýva všetky nastavenia AutoISF, preto ho najprv
 vypni v nastaveniach AAPS. V Simple mode je Easy tuning vždy vypnutý.
 
+Obrazovka nastavení je krátka, so zapnutým aj vypnutým Easy tuningom: Easy tuning, **Max basal**,
+**Max IOB**, **Enable SMB** a jeden riadok pre každú sekciu. Ostatné prepínače a limity SMB, UAM,
+autosens a pravidlá cieľa sú v sekcii **SMB and sensitivity**. Nič sa neodstránilo.
+
 | Posuvník | Čo znamená | Vľavo | Vpravo |
 |---|---|---|---|
 | Rise (vzostup) | ako tvrdo loop zasiahne, keď glykémia stúpa | miernejšie | tvrdšie |
@@ -322,13 +332,17 @@ Každý posuvník má deväť polôh, od −4 do +4. Stred (0) je štart.
   a s nimi AutoISF nerobí takmer nič.
 - Váhy AutoISF sa používajú, aj keď je prepínač *Enable AutoISF weights* vypnutý.
 - V logu je riadok napríklad `AutoISF easy tuning: rise +1, plateau 0`.
-- Karta analýzy (kapitola 2) ukáže používané hodnoty, ale nerobí návrh.
+- Karta analýzy (kapitola 2) navrhuje krok posuvníka, nie hodnotu: „o krok doľava“ alebo „o krok
+  doprava“, s tlačidlom **Apply**. *Rise* posúva doľava po poklesoch, ktoré prišli po rýchlom raste,
+  *Plateau* doľava po poklesoch alebo doprava po vysokých glykémiách, ktoré vyšli z výšky glykémie.
+  Vždy je to jeden krok. Krok môže byť väčší alebo menší než zmena, ktorú by analýza navrhla pre
+  samotnú hodnotu, preto si pred použitím pozri tabuľku nižšie.
 
 **Tabuľka.** Posuvník *Rise*:
 
 | Poloha | −4 | −3 | −2 | −1 | 0 | +1 | +2 | +3 | +4 |
 |---|---|---|---|---|---|---|---|---|---|
-| bgAccel_ISF_weight | 0,05 | 0,08 | 0,10 | 0,12 | 0,15 | 0,19 | 0,22 | 0,26 | 0,30 |
+| bgAccel_ISF_weight | 0,05 | 0,08 | 0,10 | 0,12 | 0,15 | 0,19 | 0,22 | 0,26 | 0,40 |
 | pp_ISF_weight | 0,010 | 0,015 | 0,020 | 0,025 | 0,030 | 0,035 | 0,040 | 0,050 | 0,060 |
 | bgBrake_ISF_weight | 0,12 | 0,12 | 0,11 | 0,11 | 0,10 | 0,10 | 0,09 | 0,09 | 0,08 |
 
@@ -336,10 +350,12 @@ Posuvník *Plateau*:
 
 | Poloha | −4 | −3 | −2 | −1 | 0 | +1 | +2 | +3 | +4 |
 |---|---|---|---|---|---|---|---|---|---|
-| higher_ISFrange_weight | 0,20 | 0,25 | 0,30 | 0,35 | 0,40 | 0,45 | 0,50 | 0,55 | 0,60 |
+| higher_ISFrange_weight | 0,20 | 0,25 | 0,30 | 0,35 | 0,40 | 0,50 | 0,60 | 0,70 | 0,80 |
 
 *Plateau* mení len váhu výšky glykémie. Začína pôsobiť asi 1,1 mmol/l nad cieľom. Pri glykémii
-2,8 mmol/l nad cieľom zosilní ISF o 8 % na polohe −4, o 15 % na polohe 0 a o 23 % na polohe +4.
+2,8 mmol/l nad cieľom zosilní ISF o 8 % na polohe −4, o 15 % na polohe 0 a o 30 % na polohe +4.
+Krok nad polohou 0 je dvakrát väčší než krok pod ňou. Faktor nikdy neprekročí strop `autoISF_max`
+(40 %): poloha +2 naň narazí asi 4,7 mmol/l nad cieľom, poloha +4 asi 3,3 mmol/l nad cieľom.
 
 Pevné, žiadny posuvník ich nemení:
 
@@ -348,7 +364,7 @@ Pevné, žiadny posuvník ich nemení:
 | autoISF_max | 1,4 | strop každého faktora |
 | autoISF_min | 0,7 | |
 | lower_ISFrange_weight | 0,3 | |
-| dura_ISF_weight | 0,03 | dĺžka plató; nie je na posuvníku, lebo pri plató skoro vždy rozhoduje výška glykémie |
+| dura_ISF_weight | 0,05 | dĺžka plató; nie je na posuvníku, lebo pri plató skoro vždy rozhoduje výška glykémie |
 | Blended BG ISF weight | 0,0 | vypnuté |
 | iob_threshold_percent | 80 % | účinkuje len so zapnutým *SMB pri párnom cieli*, ako vždy |
 | smb_delivery_ratio_min | 0,5 | na cieli a pod ním |
@@ -380,7 +396,9 @@ z tvojich doterajších jedál. Predvolene je vypnutá a vypnuté znamená, že 
 
 **Kde:** nastavenia pluginu OpenAPS AutoISF → **Meal dose**: prepínač a po jednej dávke pre obvyklé
 raňajky, obed a večeru (0 až 10 U, 0 = bez dávky). So zapnutým prepínačom je na obrazovke pluginu
-AutoISF karta **Meal dose**. Simple mode AAPS nastavenia skrýva a dávka pri jedle je v ňom vypnutá.
+AutoISF karta **Meal dose**: výber jedla a tlačidlo **Eating**. Ťuknutím na názov karty uvidíš, ako
+funguje, a dávku každého jedla s návrhom. Kým je táto časť zbalená, karta napíše, keď je navrhnutá
+nová dávka. Simple mode AAPS nastavenia skrýva a dávka pri jedle je v ňom vypnutá.
 
 **Krátka cesta ku karte:** tlačidlá QuickLaunch na hlavnej obrazovke vedia otvoriť obrazovku pluginu.
 Otvor **Configure QuickLaunch** (nájde ho vyhľadávanie v appke), zroluj dole k pluginom a pri
@@ -611,8 +629,8 @@ profil. Predvolene je vypnutá.
 > pravidlo na celé IOB v 10.1. Toto pravidlo ešte nie je potvrdené na telefóne.
 
 **Kde:** nastavenia pluginu OpenAPS AutoISF → **Basal check**: jeden prepínač. So zapnutým
-prepínačom je na obrazovke pluginu AutoISF karta **Basal check**, pod kartou analýzy. Kontrolu
-spustíš tlačidlom **Check**; sama nebeží. Simple mode AAPS nastavenie skrýva a karta je v ňom
+prepínačom je na obrazovke pluginu AutoISF karta **Basal check**, pod kartou analýzy. Na začiatku
+je zbalená: otvor ju ťuknutím na názov a kontrolu spusti tlačidlom **Check**; sama nebeží. Simple mode AAPS nastavenie skrýva a karta je v ňom
 vypnutá.
 
 ### 10.1 Ktoré hodiny sa rátajú
