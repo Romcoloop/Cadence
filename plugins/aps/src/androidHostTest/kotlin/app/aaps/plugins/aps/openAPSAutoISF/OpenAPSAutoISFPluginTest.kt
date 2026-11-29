@@ -107,8 +107,8 @@ class OpenAPSAutoISFPluginTest : TestBaseWithProfile() {
         // SMB delivery ratio: 0.5 at target, 0.8 from the BG range (0.5 mmol/l, about 9 mg/dl) above it.
         assertThat(openAPSAutoISFPlugin.determine_varSMBratio(90, 90.0, "AAPS")).isEqualTo(0.5)
         assertThat(openAPSAutoISFPlugin.determine_varSMBratio(180, 90.0, "AAPS")).isEqualTo(0.8)
-        // higher_ISFrange_weight is 0.6 at plateau +4, and the curve gives 0.7 at this point
-        assertThat(openAPSAutoISFPlugin.interpolate(230.0)).isWithin(1e-9).of(0.42)
+        // higher_ISFrange_weight is 0.8 at plateau +4, and the curve gives 0.7 at this point
+        assertThat(openAPSAutoISFPlugin.interpolate(230.0)).isWithin(1e-9).of(0.56)
         // the weights are used though the switch "Enable AutoISF weights" is off
         assertThat(openAPSAutoISFPlugin.autoIsfWeights).isTrue()
         assertThat(openAPSAutoISFPlugin.smbMaxRangeExtension).isEqualTo(2.0)
