@@ -397,6 +397,22 @@ enum class IntKey(
         dependency = BooleanKey.ApsAutoIsfEasyMode,
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
     ),
+    /**
+     * Learning: the strongest SMB factor of [BooleanKey.ApsAutoIsfLearningSmb], in percent. With 100
+     * SMBs are only made weaker, never stronger.
+     */
+    ApsAutoIsfLearningSmbMax(
+        key = "autoISF_learning_smb_max",
+        defaultValue = 110,
+        min = 100,
+        max = 120,
+        title = KeysStrings.pref_title_autoisf_learning_smb_max,
+        summary = KeysStrings.pref_summary_autoisf_learning_smb_max,
+        defaultedBySM = true,
+        dependency = BooleanKey.ApsAutoIsfLearningSmb,
+        unitType = UnitType.PERCENT,
+        sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
+    ),
     /** Steps in 60 minutes that start the mild level of [BooleanKey.ApsAutoIsfStepsSportGuard]. */
     ApsAutoIsfStepsMildSteps60(
         key = "autoISF_steps_mild_steps_60",

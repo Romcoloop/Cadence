@@ -13,6 +13,7 @@ import app.aaps.core.keys.DoubleKey
 import app.aaps.core.keys.IntKey
 import app.aaps.core.keys.UnitDoubleKey
 import app.aaps.plugins.aps.openAPSAutoISF.basalCheck.BasalCheck
+import app.aaps.plugins.aps.openAPSAutoISF.learning.Learning
 import app.aaps.plugins.aps.openAPSAutoISF.logAnalysis.AutoIsfLogAnalysis
 import app.aaps.plugins.aps.openAPSAutoISF.mealDose.MealDose
 import app.aaps.plugins.aps.openAPSAutoISF.steps.PhoneStepCounter
@@ -34,6 +35,7 @@ class OpenAPSAutoISFPluginTest : TestBaseWithProfile() {
     @Mock lateinit var phoneStepCounter: PhoneStepCounter
     @Mock lateinit var mealDose: MealDose
     @Mock lateinit var basalCheck: BasalCheck
+    @Mock lateinit var learning: Learning
     private lateinit var openAPSAutoISFPlugin: OpenAPSAutoISFPlugin
 
     @BeforeEach fun prepare() {
@@ -42,7 +44,7 @@ class OpenAPSAutoISFPluginTest : TestBaseWithProfile() {
             iobCobCalculator, hardLimits, preferences, dateUtil, processedTbrEbData, persistenceLayer, glucoseStatusProvider,
             bgQualityCheck, notificationManager, determineBasalSMB,
             GlucoseStatusCalculatorAutoIsf(aapsLogger, iobCobCalculator, dateUtil, decimalFormatter, deltaCalculator), { apsResultProvider() }, ch,
-            autoIsfLogAnalysis, phoneStepCounter, mealDose, basalCheck
+            autoIsfLogAnalysis, phoneStepCounter, mealDose, basalCheck, learning
         )
     }
 

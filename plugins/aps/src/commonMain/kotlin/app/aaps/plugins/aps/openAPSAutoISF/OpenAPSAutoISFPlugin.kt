@@ -59,6 +59,7 @@ import app.aaps.plugins.aps.events.EventResetOpenAPSGui
 import app.aaps.plugins.aps.keys.ApsIntentKey
 import app.aaps.plugins.aps.openAPSAutoISF.logAnalysis.AutoIsfLogAnalysis
 import app.aaps.plugins.aps.openAPSAutoISF.basalCheck.BasalCheck
+import app.aaps.plugins.aps.openAPSAutoISF.learning.Learning
 import app.aaps.plugins.aps.openAPSAutoISF.mealDose.MealDose
 import app.aaps.plugins.aps.openAPSAutoISF.steps.AutoIsfSteps
 import app.aaps.plugins.aps.openAPSAutoISF.steps.PhoneStepCounter
@@ -110,7 +111,8 @@ open class OpenAPSAutoISFPlugin(
     private val autoIsfLogAnalysis: AutoIsfLogAnalysis,
     private val phoneStepCounter: PhoneStepCounter,
     private val mealDose: MealDose,
-    private val basalCheck: BasalCheck
+    private val basalCheck: BasalCheck,
+    private val learning: Learning
 ) : PluginBaseWithPreferences(
     PluginDescription()
         .mainType(PluginType.APS)
@@ -122,7 +124,8 @@ open class OpenAPSAutoISFPlugin(
                 dateUtil = dateUtil,
                 logAnalysis = autoIsfLogAnalysis.takeIf { it.available },
                 mealDose = mealDose.takeIf { it.available },
-                basalCheck = basalCheck.takeIf { it.available }
+                basalCheck = basalCheck.takeIf { it.available },
+                learning = learning.takeIf { it.available }
             )
         }
         .icon(IcPluginOpenAPS)
@@ -289,9 +292,9 @@ open class OpenAPSAutoISFPlugin(
             }
             autosensResult = autosensData.autosensResult
         } else autosensResult.sensResult = "autosens disabled"
-        val iobArray = iobCobCalculator.calculateIobArrayForSMB(autosensResult, SMBDefaults.exercise_mode, preferences.get(IntKey.ApsAutoIsfHalfBasalExerciseTarget), isTempTarget)
+        var iobArray = iobCobCalculator.calculateIobArrayForSMB(autosensResult, SMBDefaults.exercise_mode, preferences.get(IntKey.ApsAutoIsfHalfBasalExerciseTarget), isTempTarget)
         val mealData = iobCobCalculator.getMealDataWithWaitingForCalculationFinish()
-        val iobData = iobArray[0]
+        var iobData = iobArray[0]
         val profile_percentage = if (profile is ProfileSealed.EPS) profile.value.originalPercentage else 100
         // Meal dose: while a dose the user confirmed waits for glucose, no SMB is given. The SMB would be
         // worked out without the dose that is about to come. The wait ends by itself, see MealDose.holdsSmb.
@@ -299,11 +302,41 @@ open class OpenAPSAutoISFPlugin(
         val smbModeEnabled = constraintsChecker.isSMBModeEnabled(ConstraintObject(tempBasalFallback.not(), aapsLogger)).also { inputConstraints.copyReasons(it) }.value()
         val microBolusAllowed = smbModeEnabled && !mealDoseWaits
 
+        // Step rules (sport guard, SMB spacing, effort protection); NONE when every switch is off.
+        val stepsActivity = steps.decide(now, glucoseStatus.glucose, glucoseStatus.delta, iobData.lastBolusTime)
+
+        // Learning: what the model asks of this run. It asks for nothing while a temp target runs or the
+        // step rules slow the loop down, so two things never lower insulin for the same reason. And it
+        // does not lower basal while autosens sees resistance: what happens now comes first.
+        //
+        // The SMB spacing and the morning wake gate are left out of "paused" on purpose. The spacing is
+        // on below 6.7 mmol/l with more than 1500 steps in 3 hours, so most rises of an active day start
+        // with it, and the learning would have nothing left to learn from. The wake gate is closed
+        // every morning until the first steps, in hours where the basal part is useful. A run with the
+        // gate closed gets no SMB factor, see below.
+        val learned = learning.before(
+            paused = isTempTarget || stepsActivity.sportGuard || stepsActivity.basalFactor < 1.0 || stepsActivity.effortSmbFactor < 1.0,
+            resistance = autosensResult.ratio > 1.0
+        )
+        if (learned.basalFactor < 1.0 && learned.basalFactor < autosensResult.ratio) {
+            // Learning, basal part: in a quiet time the run is as sensitive as hours like it were. It
+            // goes the way of autosens, so basal and ISF move together. The lower of the two ratios is
+            // used, never their product: both read the same thing from glucose. A copy, because the
+            // result of autosens belongs to the rest of the app too.
+            val lowered = "Ratio lowered to ${learned.basalFactor} by learning"
+            autosensResult = autosensResult.copy(
+                ratio = learned.basalFactor,
+                ratioLimit = if (autosensResult.ratioLimit.isEmpty()) lowered else "${autosensResult.ratioLimit}; $lowered"
+            )
+            iobArray = iobCobCalculator.calculateIobArrayForSMB(autosensResult, SMBDefaults.exercise_mode, preferences.get(IntKey.ApsAutoIsfHalfBasalExerciseTarget), isTempTarget)
+            iobData = iobArray[0]
+        }
+
         if (autoIsfMode) {
             consoleError = mutableListOf()
             consoleLog = mutableListOf()
             if (mealDoseWaits) consoleError.add("meal dose waits for glucose: no SMB")
-            variableSensitivity = autoISF(profile)
+            variableSensitivity = autoISF(profile, learned.basalFactor)
         }
         val oapsProfile = OapsProfileAutoIsf(
             dia = 0.0, // not used
@@ -413,9 +446,27 @@ open class OpenAPSAutoISFPlugin(
         val loopWantedSmb = loop_smb(microBolusAllowed, oapsProfile, iobData.iob, use_iobTH, iobTHvirtual / iobTHtolerance * 100.0)
         val flatBGsDetected = bgQualityCheck.state == BgQualityCheck.State.FLAT
         val smbRatio = determine_varSMBratio(glucoseStatus.glucose.toInt(), target_bg, loopWantedSmb)
-        // Step rules (sport guard, SMB spacing, effort protection); NONE when every switch is off.
-        val stepsActivity = steps.decide(now, glucoseStatus.glucose, glucoseStatus.delta, iobData.lastBolusTime)
         if (autoIsfMode && stepsActivity.log.isNotEmpty()) consoleError.add("steps: ${stepsActivity.log}")
+        if (autoIsfMode) {
+            // Learning, SMB part: in a rise the factor goes on the ISF of AutoISF, inside the limits of
+            // AutoISF. It is meant for SMBs, so a run that cannot give one keeps its ISF: SMBs are off,
+            // the target is odd, the IOB is over its limit, or the morning wake gate is closed.
+            //
+            // It is the ISF of the whole run, the same as with the factors of AutoISF itself: the
+            // predictions and a temp basal of this run are worked out with it too.
+            val smbPossible = microBolusAllowed && !stepsActivity.wakeGateClosed && loopWantedSmb != "blocked" && loopWantedSmb != "iobTH"
+            // An ISF that is not a number above 0 must never reach the loop, whatever went wrong.
+            val learnedSens = learning.sens(variableSensitivity, profile.getProfileIsfMgdl(), autoISF_min, autoISF_max, smbPossible)
+                .takeIf { it.isFinite() && it > 0.0 } ?: variableSensitivity
+            if (learned.log.isNotEmpty()) consoleError.add(
+                when {
+                    learnedSens != variableSensitivity -> "${learned.log}; ISF $variableSensitivity -> $learnedSens"
+                    learned.smbFactor != 1.0           -> "${learned.log}; not used: no SMB in this run, or AutoISF is at its limit"
+                    else                               -> learned.log
+                }
+            )
+            oapsProfile.variable_sens = learnedSens
+        }
 
         aapsLogger.debug(LTag.APS, ">>> Invoking determine_basal AutoISF <<<")
         aapsLogger.debug(LTag.APS, "Glucose status:     $glucoseStatus")
@@ -467,6 +518,9 @@ open class OpenAPSAutoISFPlugin(
         // Meal dose: gives a waiting dose when glucose allows it now, and closes meals whose time is over.
         // A meal in which the step rules slowed the loop down is not used to learn the dose.
         mealDose.afterRun(now, activity = stepsActivity.sportGuard || stepsActivity.basalFactor < 1.0)
+
+        // Learning: new history is read into samples in the background, the run does not wait for it.
+        learning.afterRun()
 
         rxBus.send(EventOpenAPSUpdateGui())
     }
@@ -545,7 +599,13 @@ open class OpenAPSAutoISFPlugin(
     fun convert_bg_to_units(value: Double, profile: OapsProfileAutoIsf): Double =
         if (profile.out_units == "mmol/L") value * Constants.MGDL_TO_MMOLL else value
 
-    suspend fun autoISF(profile: Profile): Double {
+    /**
+     * The ISF of this run, in mg/dl per U.
+     *
+     * [learningRatio] is the basal part of the learning, see `LearningRun.basalFactor`: where the
+     * sensitivity ratio comes from autosens, it is not above this. 1.0 = the learning asks for nothing.
+     */
+    suspend fun autoISF(profile: Profile, learningRatio: Double = 1.0): Double {
         val sens = profile.getProfileIsfMgdl()
         val glucose_status = glucoseStatusCalculatorAutoIsf.getGlucoseStatusData(allowOldData = false)
 
@@ -587,7 +647,9 @@ open class OpenAPSAutoISFPlugin(
                     autosensResult = it.autosensResult
                 }
             } else autosensResult.sensResult = "autosens disabled"
-            sensitivityRatio = autosensResult.ratio
+            // The lower of autosens and the learning, the same as in invoke(). The learning only ever
+            // lowers: without it (1.0) an autosens ratio above 1 must stay as it is.
+            sensitivityRatio = if (learningRatio < 1.0) min(autosensResult.ratio, learningRatio) else autosensResult.ratio
             // consoleError.add("Autosens ratio: $sensitivityRatio; ")
         }
         if (!usingDynamicIsf() || !autoIsfWeights || glucose_status == null) {
@@ -983,6 +1045,16 @@ open class OpenAPSAutoISFPlugin(
                 summary = ApsStrings.autoisf_basal_check_summary,
                 items = listOf(
                     BooleanKey.ApsAutoIsfBasalCheck
+                )
+            ),
+            PreferenceSubScreenDef(
+                key = "auto_isf_learning",
+                title = ApsStrings.autoisf_learning,
+                summary = ApsStrings.autoisf_learning_summary,
+                items = listOf(
+                    BooleanKey.ApsAutoIsfLearningSmb,
+                    IntKey.ApsAutoIsfLearningSmbMax,
+                    BooleanKey.ApsAutoIsfLearningBasal
                 )
             ),
             PreferenceSubScreenDef(

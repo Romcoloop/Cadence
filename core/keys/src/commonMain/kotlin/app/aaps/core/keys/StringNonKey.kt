@@ -75,6 +75,17 @@ enum class StringNonKey(
     ApsAutoIsfMealDoseWaiting(key = "autoISF_meal_dose_waiting", defaultValue = "", exportable = false),
     /** Cadence, AutoISF meal dose: the dose each meal had before its last "Apply". Belongs to the meals above. */
     ApsAutoIsfMealDoseUndo(key = "autoISF_meal_dose_undo", defaultValue = "", exportable = false),
+    /**
+     * Cadence, AutoISF learning: the rises of glucose and the quiet hours of the last weeks the model is
+     * made of. Not exportable: the loop changes dosing from these, and the weeks of another person or
+     * another phone must not change dosing here.
+     */
+    ApsAutoIsfLearningSamples(key = "autoISF_learning_samples", defaultValue = "", exportable = false),
+    /**
+     * Cadence, AutoISF learning: how far the history is read, the rises the loop has noted and the work
+     * days. Runtime state that belongs to the samples above.
+     */
+    ApsAutoIsfLearningProgress(key = "autoISF_learning_progress", defaultValue = "", exportable = false),
 
     // Whole local profile list as one JSON document: {"lastChange": <ms>, "profiles": [ … ]}.
     // One key means one atomic apply and one last-writer-wins unit, which is what makes the profile

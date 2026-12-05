@@ -13,6 +13,9 @@ import app.aaps.core.ui.compose.ToolbarConfig
 import app.aaps.plugins.aps.openAPSAutoISF.basalCheck.BasalCheck
 import app.aaps.plugins.aps.openAPSAutoISF.basalCheck.BasalCheckCard
 import app.aaps.plugins.aps.openAPSAutoISF.basalCheck.BasalCheckViewModel
+import app.aaps.plugins.aps.openAPSAutoISF.learning.Learning
+import app.aaps.plugins.aps.openAPSAutoISF.learning.LearningCard
+import app.aaps.plugins.aps.openAPSAutoISF.learning.LearningViewModel
 import app.aaps.plugins.aps.openAPSAutoISF.logAnalysis.AutoIsfLogAnalysis
 import app.aaps.plugins.aps.openAPSAutoISF.logAnalysis.AutoIsfLogAnalysisCard
 import app.aaps.plugins.aps.openAPSAutoISF.logAnalysis.AutoIsfLogAnalysisViewModel
@@ -30,7 +33,9 @@ class OpenAPSComposeContent(
     /** Only AutoISF has it. Null hides the meal dose card. */
     private val mealDose: MealDose? = null,
     /** Only AutoISF has it. Null hides the basal check card. */
-    private val basalCheck: BasalCheck? = null
+    private val basalCheck: BasalCheck? = null,
+    /** Only AutoISF has it. Null hides the learning card. */
+    private val learning: Learning? = null
 ) : ComposablePluginContent {
 
     @Composable
@@ -67,14 +72,20 @@ class OpenAPSComposeContent(
         }
         val basalState = basalViewModel?.uiState?.collectAsStateWithLifecycle()
 
+        val learningViewModel = learning?.let { learned ->
+            remember { LearningViewModel(learning = learned, rxBus = rxBus, rh = rh, scope = scope) }
+        }
+        val learningState = learningViewModel?.uiState?.collectAsStateWithLifecycle()
+
         val hasMealCard = mealViewModel != null && mealState != null
         val hasLogCard = logViewModel != null && logState != null
         val hasBasalCard = basalViewModel != null && basalState != null
+        val hasLearningCard = learningState != null
 
         OpenAPSScreen(
             state = state.value,
             onRefresh = viewModel::onRefresh,
-            header = if (hasMealCard || hasLogCard || hasBasalCard) {
+            header = if (hasMealCard || hasLogCard || hasBasalCard || hasLearningCard) {
                 {
                     // The meal dose card is first: its button is used at every meal.
                     if (mealViewModel != null && mealState != null) {
@@ -101,6 +112,10 @@ class OpenAPSComposeContent(
                             onApplyConfirm = logViewModel::onApplyConfirm,
                             onApplyDismiss = logViewModel::onApplyDismiss
                         )
+                    }
+                    // The learning works by itself. Its card only shows what it does.
+                    if (learningState != null) {
+                        LearningCard(state = learningState.value)
                     }
                     // The basal check is last: it is looked at once in a while, not every day.
                     if (basalViewModel != null && basalState != null) {

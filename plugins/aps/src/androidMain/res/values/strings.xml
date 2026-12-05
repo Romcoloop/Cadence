@@ -262,5 +262,53 @@
     <string name="autoisf_basal_skip_bolus_iob" comment="One reason of the list. %1$d=number of hours. Example: 5">%1$d × too much IOB from boluses at the start</string>
     <string name="autoisf_basal_skip_basal_changed" comment="One reason of the list. %1$d=number of hours. Example: 6">%1$d × the basal of the profile was different then</string>
     <string name="autoisf_basal_skip_loop" comment="One reason of the list. %1$d=number of hours. Example: 14">%1$d × the loop was correcting: much IOB above or below zero at the start</string>
+    <string name="autoisf_learning">Learning</string>
+    <string name="autoisf_learning_summary">The loop learns from the last weeks how strong SMBs should be in a rise of glucose, and when a quiet time needs less basal</string>
+    <string name="autoisf_learning_info" comment="%1$d=days of history. Example: 56">The model is made from the last %1$d days. For a moment like now it looks at the moments of the past that were like it: the time of the day, work day or day off, steps and heart rate. In a rise of glucose it says how strong SMBs should be. In a quiet time it says whether less basal is enough. It changes nothing in your settings or your profile.</string>
+    <string name="autoisf_learning_reading" comment="%1$d=days that are read, %2$d=all days. Example: 12, 56">Reading the history: %1$d of %2$d days. The model is built when all are read.</string>
+    <string name="autoisf_learning_built" comment="%1$s=time the model was built, %2$d=number of rises, %3$d=number of hours. Example: 12:40, 172, 880">Model of %1$s: %2$d rises and %3$d quiet hours.</string>
+    <string name="autoisf_learning_no_run">No loop run yet.</string>
+    <string name="autoisf_learning_now_no_data">Now: no fresh glucose. Nothing is changed.</string>
+    <string name="autoisf_learning_now_rise_used" comment="%1$d=percent, %2$d=number of rises. Example: 108, 14">Now: a rise. SMBs at %1$d %%, after %2$d rises like this.</string>
+    <string name="autoisf_learning_now_rise_same" comment="%1$s=a whole sentence that says why. Example: There are too few moments like this in the last weeks.">Now: a rise. SMBs are not changed. %1$s</string>
+    <string name="autoisf_learning_now_quiet_used" comment="%1$d=percent, %2$d=number of hours. Example: 90, 41">Now: a quiet time. Basal at %1$d %%, after %2$d hours like this.</string>
+    <string name="autoisf_learning_now_quiet_more" comment="%1$d=percent. Example: 108">Now: a quiet time. Hours like this needed %1$d %% of the basal. Basal is never raised from here: look at the Basal check.</string>
+    <string name="autoisf_learning_now_quiet_same" comment="%1$s=a whole sentence that says why. Example: Moments like this needed no change.">Now: a quiet time. Basal is not changed. %1$s</string>
+    <string name="autoisf_learning_now_after_rise" comment="%1$d=hours. Example: 3">Now: glucose went up fast less than %1$d hours ago. Nothing is changed.</string>
+    <string name="autoisf_learning_why_switch">The switch in the settings is off.</string>
+    <string name="autoisf_learning_why_no_change">Moments like this needed no change.</string>
+    <string name="autoisf_learning_why_too_few">There are too few moments like this in the last weeks.</string>
+    <string name="autoisf_learning_why_part_small">This part of the week has too few samples yet.</string>
+    <string name="autoisf_learning_why_not_better">The check on the past does not show yet that this change is right in this part of the week.</string>
+    <string name="autoisf_learning_why_after_low" comment="%1$d=days. Example: 7">Glucose went low after a rise in this part of the week in the last %1$d days.</string>
+    <string name="autoisf_learning_why_tuning">There are too few rises with the AutoISF settings of now.</string>
+    <string name="autoisf_learning_why_paused">A temp target runs, or the step rules slow the loop down.</string>
+    <string name="autoisf_learning_why_no_smb">This loop run cannot give an SMB.</string>
+    <string name="autoisf_learning_why_at_limit">AutoISF is at its own limit already.</string>
+    <string name="autoisf_learning_why_resistance">Autosens sees now that more insulin is needed.</string>
+    <string name="autoisf_learning_why_glucose_high">Glucose is well above the target.</string>
+    <string name="autoisf_learning_why_no_data">There is no fresh glucose.</string>
+    <string name="autoisf_learning_smb_title">SMB in a rise</string>
+    <string name="autoisf_learning_smb_info" comment="%1$d=lowest percent, %2$d=highest percent. Example: 80, 110">From %1$d %% to %2$d %%. SMBs are made weaker without waiting. They are made stronger only in a part of the week that is open.</string>
+    <string name="autoisf_learning_basal_title">Basal in a quiet time</string>
+    <string name="autoisf_learning_basal_info" comment="%1$d=lowest percent, %2$d=hours. Example: 80, 3">From %1$d %% to 100 %%, only in a part of the week that is open. A quiet time has no fast rise of glucose in the %2$d hours before.</string>
+    <string name="autoisf_learning_section_off">The switch of this part is off. It is only shown.</string>
+    <string name="autoisf_learning_score_rises" comment="%1$d=days, %2$d=rises where the model was closer, %3$d=all rises checked, %4$d=rises where it was further away. Example: 28, 31, 48, 9">Check on the last %1$d days: closer than no change in %2$d of %3$d rises, further away in %4$d.</string>
+    <string name="autoisf_learning_score_hours" comment="%1$d=days, %2$d=hours where the model was closer, %3$d=all hours checked, %4$d=hours where it was further away. Example: 28, 140, 300, 60">Check on the last %1$d days: closer than no change in %2$d of %3$d hours, further away in %4$d.</string>
+    <string name="autoisf_learning_score_none">Nothing to check the model on yet.</string>
+    <string name="autoisf_learning_part" comment="One part of the week. %1$s=kind of day, %2$s=time, %3$s=time. Example: Work day, 12:00 to 16:00">%1$s, %2$s to %3$s</string>
+    <string name="autoisf_learning_work_day">Work day</string>
+    <string name="autoisf_learning_day_off">Day off</string>
+    <string name="autoisf_learning_part_value" comment="%1$d=percent. Example: 108">%1$d %%</string>
+    <string name="autoisf_learning_part_rises" comment="%1$d=number of rises, %2$d=rises where the model was closer, %3$d=rises checked, %4$s=a whole sentence. Example: 18, 9, 14, Open.">%1$d rises, closer than no change in %2$d of %3$d. %4$s</string>
+    <string name="autoisf_learning_part_hours" comment="%1$d=number of hours, %2$d=hours where the model was closer, %3$d=hours checked, %4$s=a whole sentence. Example: 64, 30, 40, Open.">%1$d quiet hours, closer than no change in %2$d of %3$d. %4$s</string>
+    <string name="autoisf_learning_part_open">Open.</string>
+    <string name="autoisf_learning_part_missing" comment="%1$d=number of rises or hours. Example: 7">Not open: %1$d more are needed.</string>
+    <string name="autoisf_learning_part_missing_tuning" comment="%1$d=number of rises. Example: 4">Not open: %1$d more rises with the AutoISF settings of now are needed.</string>
+    <string name="autoisf_learning_part_not_shown_smb">Not open: the check on the past does not show yet that stronger SMBs are right here.</string>
+    <string name="autoisf_learning_part_not_shown_basal">Not open: the check on the past does not show yet that less basal is right here.</string>
+    <string name="autoisf_learning_part_after_low" comment="%1$d=days. Example: 7">Not open: a low after a rise in the last %1$d days.</string>
+    <string name="autoisf_learning_no_steps">No steps were found. The model then learns from the time and the kind of day.</string>
+    <string name="autoisf_learning_no_pulse">No heart rate was found. The model works without it.</string>
 
 </resources>

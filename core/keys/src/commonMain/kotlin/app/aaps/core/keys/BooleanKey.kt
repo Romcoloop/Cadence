@@ -268,6 +268,31 @@ enum class BooleanKey(
         defaultedBySM = true,
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
     ),
+    /**
+     * Learning: in a rise of glucose the loop makes SMBs stronger or weaker, after how rises like it
+     * ended in the last weeks. The strongest factor is [IntKey.ApsAutoIsfLearningSmbMax]. Also shows the
+     * "Learning" card on the AutoISF screen.
+     */
+    ApsAutoIsfLearningSmb(
+        "autoISF_learning_smb",
+        false,
+        KeysStrings.pref_title_autoisf_learning_smb,
+        KeysStrings.pref_summary_autoisf_learning_smb,
+        defaultedBySM = true,
+        sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
+    ),
+    /**
+     * Learning: in a quiet time the loop lowers basal, after what hours like it needed in the last
+     * weeks. It never raises basal. Also shows the "Learning" card on the AutoISF screen.
+     */
+    ApsAutoIsfLearningBasal(
+        "autoISF_learning_basal",
+        false,
+        KeysStrings.pref_title_autoisf_learning_basal,
+        KeysStrings.pref_summary_autoisf_learning_basal,
+        defaultedBySM = true,
+        sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
+    ),
     /** On: the step rules use only the phone's own step sensor (stored like a watch would). Off: only the watch. Needs the activity permission. */
     ApsAutoIsfStepsPhoneSource(
         "autoISF_steps_phone_source",
