@@ -1,7 +1,7 @@
 # AutoISF fork: blended BG, the tuning card and easy tuning
 
 Cadence, a build of AndroidAPS (github.com/Romcoloop/Cadence), changes the **OpenAPS AutoISF** plugin in
-seven places. Everything else is upstream AndroidAPS.
+eight places. Everything else is upstream AndroidAPS.
 
 | What | Where in the app | Off means |
 |---|---|---|
@@ -12,14 +12,17 @@ seven places. Everything else is upstream AndroidAPS.
 | 5. Easy tuning: two sliders instead of the 15 numbers | AutoISF plugin settings → Easy tuning | switch off = the full settings are used |
 | 6. Meal dose: the "Eating" button with a dose for each main meal (new, branch `meal-dose`) | AutoISF settings → Meal dose, and a card on the AutoISF plugin screen | switch off = as upstream |
 | 7. Basal check: hours with basal alone show whether the basal of the profile fits (new, branch `basal-check`) | AutoISF settings → Basal check, and a card on the AutoISF plugin screen | switch off = no card; it only reads |
+| 8. Learning: from the last weeks, how strong SMBs should be in a rise and when a quiet time needs less basal (new, branch `learning`) | AutoISF settings → Learning, and a card on the AutoISF plugin screen | both switches off = as before |
 
 All of it is in the branch `main`. **Install builds from `main`.**
 Build: GitHub Actions workflow "AutoISF APK" (phone and wear APK; `runTests = true` runs the APS unit
 tests first).
 
 > **Before you install a new APK:** Maintenance → Export settings.
-> Nothing here changes a value on its own. Every value is set by you: in the settings, or with the
-> "Apply" button of the analysis card after a confirmation dialog.
+> Nothing here changes a setting or the profile on its own. Every value is set by you: in the
+> settings, or with the "Apply" button of the analysis card after a confirmation dialog.
+> One part changes **dosing** by itself once you switch it on: Learning (chapter 11). It works
+> inside fixed limits and is off by default.
 > This is insulin dosing. Change one value at a time, in small steps, and talk to your diabetes team.
 
 **Credits.** The AutoISF algorithm is ga-zelle's, as in upstream AAPS. The step rules of chapter 6
@@ -752,3 +755,261 @@ For developers: package `openAPSAutoISF/basalCheck` - `BasalCheckRules` (every r
 `BasalCheckEngine` (the walk through the hours), `BasalCheck` (the app side), `BasalCheckViewModel`
 and `BasalCheckCard`. `InsulinHistory` holds the two history sums the meal dose and the basal check
 share. Key: `autoISF_basal_check_enabled`. Tests: `BasalCheckRulesTest`, `BasalCheckEngineTest`.
+
+## 11. Learning
+
+The loop learns from the last 8 weeks what moments like now needed, and uses it in two places. Each
+has its own switch, and both are off by default:
+
+- **In a rise of glucose** it makes SMBs stronger or weaker.
+- **In a quiet time** it lowers basal. It never raises it.
+
+A "moment like now" is the same time of the day, the same kind of day (work day or day off), and
+the same steps and heart rate. No meal has to be entered: a rise is read from the glucose curve.
+
+This is the one part of the fork that changes dosing by itself. It changes no setting and not the
+profile. Max IOB, the max SMB minutes, max basal and the limits of AutoISF hold after it, as before.
+
+> **Status:** new, in the branch `learning`. It has not run on a phone yet. The rules were checked
+> with unit tests on made-up glucose curves, not on real data.
+
+**Where:** settings of the OpenAPS AutoISF plugin → **Learning**:
+
+| Setting | What it does |
+|---|---|
+| Learning adjusts SMB | the SMB part, chapter 11.2 |
+| Learning: strongest SMB | the limit for stronger SMBs in percent, 100 to 120, default 110. With 100 SMBs are only made weaker |
+| Learning lowers basal | the basal part, chapter 11.3 |
+
+With one of the switches on, the AutoISF plugin screen shows the card **Learning**, below the
+analysis card. It starts closed: tap its title to open it. The card only shows. AAPS Simple mode
+hides the settings, and in Simple mode the learning is off.
+
+**The first time** the app reads 56 days of history. That takes a while and runs in the background;
+the card shows how far it is. After that it reads the new hour once an hour.
+
+### 11.1 Moments like now
+
+For each moment the learning knows this:
+
+| What | How it is read |
+|---|---|
+| time of the day | the clock of the phone |
+| work day or day off | Saturday and Sunday are days off, the other days are work days. If you use the Automation action "Work day for the meal dose" (chapter 9.3), a day with the action is a work day, also on a weekend, and a week day without it by 11:00 is a day off: a holiday or a day at home |
+| steps of the last 3 hours | the stored step counts, from the watch or the phone |
+| steps of the last 24 hours | the same. Movement makes insulin work better for about a day, so the night after a long walk is not like the night after a day at the desk |
+| effort without steps | minutes of the last 3 hours with a heart rate of 1.5 times the usual resting one or more, and fewer than 150 steps in 5 minutes: a bike, weights, or stress |
+| resting heart rate | the one of the last night (00:00 to 06:00, the value 9 of 10 readings are above) minus the usual one (the middle one of the 14 nights before). Higher than usual can mean an illness or a bad night |
+
+A value that is not known is left out. Without a watch the learning works from the time and the
+kind of day.
+
+Two moments are compared value by value. Each value gives a number between 0 and 1, and the numbers
+are multiplied:
+
+| Value | Counts half as much at a distance of about |
+|---|---|
+| time of the day | 1.8 hours for rises, 2.4 hours for quiet hours |
+| kind of day | the other kind counts 0.4 |
+| steps of 3 hours | 500 against 2100, or 3000 against 6100 (the square roots are compared) |
+| steps of 24 hours | 4000 against 8600, or 10000 against 16700 |
+| effort without steps | 24 minutes |
+| resting heart rate | 6 beats per minute |
+| how fast a rise started | 9 mg/dl in 15 minutes (0.5 mmol/l) |
+
+From 0.3 on, a moment of the past is "like now". A newer moment counts more: one of 21 days ago
+counts half. Nothing older than 56 days is used.
+
+The answer for now is the weighted mean of what was right for the moments of the past. Nothing is
+fitted, and there is no neural network.
+
+### 11.2 SMB in a rise
+
+**A rise** is glucose that goes up by 0.5 mmol/l (9 mg/dl) or more in 15 minutes, with no step down
+in them. For 90 minutes after a low (below 3.9 mmol/l), glucose that goes up is the way back and
+not a rise. A new rise starts at the earliest 2 hours after the one before; glucose that goes up
+sooner belongs to the same rise.
+
+**How a rise ended** is looked at 4 hours after its start, or when the next rise starts:
+
+| What happened after the peak | It says: the right factor was | It counts |
+|---|---|---|
+| glucose below 3.9 mmol/l (70 mg/dl) | 80 % of the factor that worked | 3 times |
+| glucose below 4.4 mmol/l (80 mg/dl) | 90 % | 2 times |
+| none of the others | 100 % | once |
+| more than 60 minutes above 10 mmol/l (180 mg/dl), but a fine end | 105 % | once |
+| glucose will end more than 1.7 mmol/l (30 mg/dl) above the target, with the IOB that is left counted in | 110 % | once |
+
+A low takes away more than a high adds, and it counts three times. So the factor goes down fast and
+goes up slowly.
+
+"The factor that worked" matters: a rise in which the learning already gave 108 % and that ended
+fine says "108 % was right", not "100 % was right". Without this the learning would learn from its
+own work and go in circles.
+
+**The factor for a rise now** is the weighted mean over the rises like it, between 80 % and your
+limit. A change of less than 2 % is not made.
+
+| To make SMBs | It needs |
+|---|---|
+| weaker | 4 rises like this one |
+| stronger | 8 rises like this one, 5 of them with the AutoISF settings of now, **and** an open part of the week |
+
+**A part of the week** is one kind of day and four hours of the day, for example "Work day, 12:00
+to 16:00". It is open for stronger SMBs when all of this is true:
+
+| Rule | Limit |
+|---|---|
+| rises in this part in the last 56 days | 12 or more |
+| of those, rises with the AutoISF settings of now | 6 or more |
+| the check on the past (chapter 11.4) | over all parts the model was closer than "no change" more often than further away, and in this part its guesses for stronger SMBs were closer too |
+| no low after a rise in this part | in the last 7 days |
+
+**The AutoISF settings of now.** A rise with weaker settings says nothing about a factor on top of
+stronger ones. So each rise is kept with one number for the settings of its time: the 15 AutoISF
+numbers (from the settings or from easy tuning), the switch of the AutoISF weights, max IOB and the
+two max SMB minutes. After you change one of them, SMBs are not made stronger until there are
+enough rises with the new settings: about a week for a meal you eat every day. Rises of the time
+before the learning was switched on have no such number. They can make SMBs weaker, but never
+stronger.
+
+**Where the factor works.** On the ISF AutoISF has worked out for the loop run, the same way the
+factors of AutoISF itself work: 110 % makes the ISF 10 % smaller. The ISF never leaves autoISF_min
+and autoISF_max; where AutoISF is at its limit already, nothing is added. The factor works while
+the rise goes on: for 2 hours at most, and while glucose is not more than 1 mmol/l (18 mg/dl) under
+the highest value of the rise.
+
+It is meant for SMBs. In a loop run that cannot give an SMB the ISF stays as it is: SMBs are off,
+the target is odd (with "SMB on even targets"), the IOB is over its limit, or the morning wake gate
+is closed.
+
+**What 110 % means.** It is the ISF of the whole loop run, not the size of one SMB. So the
+predictions of that run, and a temp basal it sets, are worked out with it too, as with every factor
+of AutoISF. Over a whole rise 110 % is about 10 % more insulin. One SMB can change by more than
+that, because the ISF also says how far the insulin on board will bring glucose down. Max IOB, the
+max SMB minutes and max basal limit each run as before.
+
+**Temp targets and step rules.** While a temp target runs, or "Sport guard" or "Effort protection"
+of chapter 6 hold the loop back, the factor is 100 %. A rise with such a time in the 4 hours it is
+looked at is not learned from: how it ended says nothing about the factor. For a rise the loop did
+not see, the temp target is read from the history. "Longer SMB interval after activity" and
+"Morning: SMB only after waking" do not count here: they are on too often, and the learning would
+have nothing left to learn from.
+
+### 11.3 Basal in a quiet time
+
+**A quiet hour** is a whole hour of the past with all of this:
+
+| Rule | Limit |
+|---|---|
+| no fast rise of glucose (as in 11.2) in the hour and before it | 3 hours |
+| no carbs, and no meal started with the Eating button, in the hour and before it | 4 hours |
+| no glucose below 3.9 mmol/l (70 mg/dl) before the hour | 3 hours |
+| glucose readings in the hour | 10 or more, no gap longer than 15 minutes |
+| change of glucose in the hour | 2.0 mmol/l (36 mg/dl) at most |
+| IOB at the start of the hour | 2 hours of basal at most, above zero or below it |
+
+This is wider than the basal check of chapter 10: an SMB before the hour is allowed, because the
+insulin that still works is counted in. But the more IOB, the less the hour counts: with IOB of one
+hour of basal it counts half.
+
+For a quiet hour the need is worked out as in chapter 10.2. It is then written as a part of the
+basal of the profile: a need of 0.2 U less with a basal of 0.8 U/h is 75 %. No hour says less than
+50 % or more than 150 %.
+
+An hour with a low and hardly any IOB (half an hour of basal at most) says 75 % and counts twice.
+
+**The answer for a quiet time now** is the weighted mean over the quiet hours like it.
+
+| The hours say | What happens |
+|---|---|
+| less than 98 % | basal is lowered to that, 80 % at the lowest |
+| 98 % to 102 % | nothing |
+| more than 102 % | nothing. The card shows the number. Basal is never raised from here: look at the Basal check |
+
+It lowers basal only when all of this is true:
+
+| Rule | Limit |
+|---|---|
+| it is a quiet time now | no fast rise of glucose in the last 3 hours |
+| quiet hours like now | 8 or more |
+| the part of the week is open | 20 quiet hours or more in it, and the check on the past (11.4) was good |
+| no temp target runs, and the step rules do not slow the loop down | |
+| autosens does not see resistance | its ratio is 1.0 or below |
+| glucose now | not more than 1.5 mmol/l (27 mg/dl) above the target |
+
+**How.** The loop run gets a sensitivity ratio, the same way autosens gives one: basal and ISF move
+together. With autosens on, the lower of the two ratios is used, never their product, because both
+read the same thing from glucose. The log of the loop run then says "Autosens ratio: 0.9" and
+"Adjusting basal from … to …".
+
+With the AAPS setting "Sensitivity raises target" on (it is on by default), the target of the run
+goes up too, as it does with autosens: 80 % makes a target of 5.5 mmol/l (100 mg/dl) 6.1 mmol/l
+(110 mg/dl).
+
+### 11.4 The check on the past
+
+Before the model may make SMBs stronger or lower basal, it has to show on your own past that it is
+better than doing nothing.
+
+Each rise and each quiet hour of the last 28 days is guessed from the samples **before its own
+day**, never from later ones. The guess is then held next to what was right:
+
+- **closer** than "no change" (100 %): one point for the model,
+- **further away**: one point against it.
+
+The card shows both numbers, for all parts of the week together and for each part. A part of the
+week is open only when both of these are true:
+
+- over all parts, the model has more points for it than against it,
+- in that part, its guesses for the thing that is to be opened (stronger SMBs, or less basal) were
+  closer than "no change".
+
+A part in which the model never asked for that has shown nothing there, so it stays closed. Being
+right about weaker SMBs does not open a part for stronger ones.
+
+Weaker SMBs do not wait for this check. A low is taken at its word.
+
+### 11.5 The card
+
+| Line | What it says |
+|---|---|
+| Model of 12:40: 172 rises and 880 quiet hours. | when the model was last built, and from what |
+| Now: … | what the learning did in the newest loop run, and why it did nothing if it did nothing |
+| Check on the last 28 days: … | the check of 11.4 over all parts of the week |
+| Work day, 12:00 to 16:00 … 108 % | one part of the week: what its samples say on average, how many there are, the check in this part, and whether it is open or what it waits for |
+
+The loop log has one line for each run that starts with `learning:`, next to the line `steps:` of
+chapter 6, for example `learning: rise, SMB x1.08 (14 rises like this); ISF 42.0 -> 38.9`.
+
+### 11.6 What it does not know
+
+- **The size of a meal.** A small and a large lunch look the same until glucose shows the
+  difference. How fast the rise starts helps a little. The Eating button, when it is used, helps
+  more: rises with another size of meal count half.
+- **Why glucose goes up.** A meal, stress and a blocked cannula are all "a rise".
+- **Meals at odd times.** The learning knows what your Tuesday lunch needs because there were
+  many. For a cake at 15:00 there are too few moments like it, and nothing is changed.
+- **The kind of day before the action ran.** In the morning of a holiday, before 11:00, a week day
+  still counts as a work day.
+- **The sensor.** A low from lying on the sensor looks like a real low. For SMBs that only makes
+  the learning more careful; for basal it can lower it on such nights by a few percent.
+- **Days that are not like the others.** Illness or a change of cannula are not known. The check on
+  the past only says that the model was right more often than not.
+- **Your settings.** If you change AutoISF settings often, the SMB part mostly waits.
+- **Lows from settings you already changed.** After you made AutoISF weaker because of lows, the
+  learning still knows those lows for some weeks, and can make SMBs weaker than they need to be.
+  Rises with other settings count 0.3, and every sample counts half after 21 days.
+
+The numbers of this chapter (0.5 mmol/l, 4 hours, 80 % to 110 %, 4 and 8 rises, 12 and 6, 7 days,
+20 hours, the widths, 21 and 56 days) are a careful first guess, not tested dosing.
+
+For developers: package `openAPSAutoISF/learning` - `LearningRules` (every rule and number),
+`ActivitySignals` (steps and heart rate), `LearningEngine` (reading the history, the loop run, the
+model), `LearningCodec` (the store), `Learning` (the app side), `LearningViewModel` and
+`LearningCard`. In `OpenAPSAutoISFPlugin.invoke` the learning is asked before `autoISF()`
+(`learning.before`), the SMB factor goes on `variable_sens` after `loop_smb` (`learning.sens`), and
+the basal part goes in as a copy of the autosens result. Keys: `autoISF_learning_smb`,
+`autoISF_learning_smb_max`, `autoISF_learning_basal`, and the store `autoISF_learning_samples` and
+`autoISF_learning_progress` (not exported). Tests: `LearningRulesTest`, `ActivitySignalsTest`,
+`LearningCodecTest`, `LearningEngineTest`.

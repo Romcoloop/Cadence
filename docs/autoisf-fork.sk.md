@@ -1,6 +1,6 @@
 # AutoISF fork: blended BG, ladiaca karta a Easy tuning
 
-Cadence, zostavenie AndroidAPS (github.com/Romcoloop/Cadence), mení plugin **OpenAPS AutoISF** na siedmich
+Cadence, zostavenie AndroidAPS (github.com/Romcoloop/Cadence), mení plugin **OpenAPS AutoISF** na ôsmich
 miestach. Všetko ostatné je upstream AndroidAPS.
 
 | Čo | Kde v appke | Vypnuté znamená |
@@ -12,14 +12,17 @@ miestach. Všetko ostatné je upstream AndroidAPS.
 | 5. Easy tuning: dva posuvníky namiesto 15 čísel | nastavenia pluginu AutoISF → Easy tuning | prepínač vypnutý = platí plné nastavenie |
 | 6. Dávka pri jedle: tlačidlo „Eating“ s dávkou pre každé hlavné jedlo (nové, vetva `meal-dose`) | AutoISF settings → Meal dose a karta na obrazovke pluginu AutoISF | prepínač vypnutý = ako upstream |
 | 7. Kontrola bazálu: hodiny so samotným bazálom ukážu, či bazál v profile sedí (nové, vetva `basal-check`) | AutoISF settings → Basal check a karta na obrazovke pluginu AutoISF | prepínač vypnutý = bez karty; len číta |
+| 8. Učenie (Learning): z posledných týždňov sa učí, aké silné majú byť SMB pri vzostupe a kedy pokojný čas potrebuje menej bazálu (nové, vetva `learning`) | AutoISF settings → Learning a karta na obrazovke pluginu AutoISF | oba prepínače vypnuté = ako predtým |
 
 Všetko je vo vetve `main`. **Inštaluj buildy z `main`.**
 Build: GitHub Actions workflow „AutoISF APK“ (APK pre telefón aj hodinky; `runTests = true` najprv
 spustí unit testy modulu APS).
 
 > **Pred inštaláciou nového APK:** Maintenance → Export settings.
-> Nič tu nemení hodnotu samo. Každú hodnotu nastavuješ ty: v nastaveniach alebo tlačidlom „Použiť“
-> v karte analýzy po potvrdení.
+> Nič tu nemení nastavenie ani profil samo. Každú hodnotu nastavuješ ty: v nastaveniach alebo
+> tlačidlom „Použiť“ v karte analýzy po potvrdení.
+> Jedna časť po zapnutí mení **dávkovanie** sama: Učenie (kapitola 11). Pracuje v pevných hraniciach
+> a predvolene je vypnutá.
 > Ide o dávkovanie inzulínu. Meň jednu hodnotu naraz, po malých krokoch, a konzultuj so svojím
 > diabetologickým tímom.
 
@@ -740,3 +743,255 @@ Pre vývojárov: balík `openAPSAutoISF/basalCheck` – `BasalCheckRules` (každ
 a `BasalCheckCard`. `InsulinHistory` drží dva súčty z histórie, ktoré majú dávka pri jedle
 a kontrola bazálu spoločné. Kľúč: `autoISF_basal_check_enabled`. Testy: `BasalCheckRulesTest`,
 `BasalCheckEngineTest`.
+
+## 11. Učenie (Learning)
+
+Slučka sa z posledných 8 týždňov učí, čo potrebovali chvíle podobné tej terajšej, a používa to na
+dvoch miestach. Každé má vlastný prepínač a oba sú predvolene vypnuté:
+
+- **Pri vzostupe glykémie** robí SMB silnejšie alebo slabšie.
+- **V pokojnom čase** znižuje bazál. Nikdy ho nezvyšuje.
+
+„Podobná chvíľa“ je rovnaký čas dňa, rovnaký typ dňa (pracovný deň alebo voľno) a podobné kroky
+a tep. Jedlo netreba zadávať: vzostup sa číta z krivky glykémie.
+
+Toto je jediná časť forku, ktorá mení dávkovanie sama. Nemení žiadne nastavenie ani profil. Max
+IOB, max minúty SMB, max bazál a hranice AutoISF platia nad tým ako doteraz.
+
+> **Stav:** nové, vo vetve `learning`. Na telefóne to ešte nebežalo. Pravidlá sú overené unit
+> testami na vymyslených krivkách glykémie, nie na skutočných dátach.
+
+**Kde:** nastavenia pluginu OpenAPS AutoISF → **Learning**:
+
+| Nastavenie | Čo robí |
+|---|---|
+| Learning adjusts SMB | časť pre SMB, kapitola 11.2 |
+| Learning: strongest SMB | strop pre silnejšie SMB v percentách, 100 až 120, predvolene 110. Pri 100 sa SMB len zoslabujú |
+| Learning lowers basal | časť pre bazál, kapitola 11.3 |
+
+Keď je zapnutý aspoň jeden prepínač, obrazovka pluginu AutoISF ukáže kartu **Learning** pod kartou
+analýzy. Začína zbalená: otvoríš ju ťuknutím na názov. Karta len ukazuje. AAPS Simple mode
+nastavenia skrýva a v Simple mode je učenie vypnuté.
+
+**Prvýkrát** appka prečíta 56 dní histórie. Chvíľu to trvá a beží to na pozadí; karta ukazuje, ako
+ďaleko je. Potom raz za hodinu dočíta novú hodinu.
+
+### 11.1 Podobné chvíle
+
+O každej chvíli učenie vie toto:
+
+| Čo | Ako sa to číta |
+|---|---|
+| čas dňa | hodiny telefónu |
+| pracovný deň alebo voľno | sobota a nedeľa sú voľno, ostatné dni pracovné. Ak používaš akciu Automatizácie „Work day for the meal dose“ (kapitola 9.3), deň s akciou je pracovný aj cez víkend a všedný deň bez nej do 11:00 je voľno: sviatok alebo deň doma |
+| kroky za posledné 3 hodiny | uložené počty krokov, z hodiniek alebo z telefónu |
+| kroky za posledných 24 hodín | to isté. Pohyb zlepšuje účinok inzulínu asi na deň, takže noc po dlhej prechádzke nie je ako noc po dni pri stole |
+| námaha bez krokov | minúty z posledných 3 hodín s tepom aspoň 1,5-násobku obvyklého pokojového a s menej než 150 krokmi za 5 minút: bicykel, posilňovanie alebo stres |
+| pokojový tep | tep poslednej noci (00:00 až 06:00, hodnota, nad ktorou je 9 z 10 meraní) mínus obvyklý (prostredný zo 14 nocí predtým). Vyšší než obvykle môže znamenať chorobu alebo zlú noc |
+
+Hodnota, ktorá nie je známa, sa vynechá. Bez hodiniek učenie pracuje s časom a typom dňa.
+
+Dve chvíle sa porovnávajú hodnotu po hodnote. Každá hodnota dá číslo medzi 0 a 1 a čísla sa
+násobia:
+
+| Hodnota | Polovičnú váhu má pri rozdiele asi |
+|---|---|
+| čas dňa | 1,8 hodiny pri vzostupoch, 2,4 hodiny pri pokojných hodinách |
+| typ dňa | druhý typ má váhu 0,4 |
+| kroky za 3 hodiny | 500 oproti 2100 alebo 3000 oproti 6100 (porovnávajú sa odmocniny) |
+| kroky za 24 hodín | 4000 oproti 8600 alebo 10000 oproti 16700 |
+| námaha bez krokov | 24 minút |
+| pokojový tep | 6 úderov za minútu |
+| ako rýchlo sa vzostup začal | 9 mg/dl za 15 minút (0,5 mmol/l) |
+
+Od 0,3 je chvíľa z minulosti „podobná“. Novšia chvíľa váži viac: 21 dní stará má polovičnú váhu.
+Nič staršie než 56 dní sa nepoužije.
+
+Odpoveď pre terajšiu chvíľu je vážený priemer toho, čo bolo správne pre chvíle z minulosti. Nič sa
+nefituje a nie je tu žiadna neurónová sieť.
+
+### 11.2 SMB pri vzostupe
+
+**Vzostup** je glykémia, ktorá za 15 minút stúpne o 0,5 mmol/l (9 mg/dl) alebo viac a ani raz
+neklesne. 90 minút po hypo (pod 3,9 mmol/l) je stúpajúca glykémia cesta späť, nie vzostup. Nový
+vzostup sa začína najskôr 2 hodiny po predošlom; skoršie stúpanie patrí k tomu istému vzostupu.
+
+**Ako vzostup skončil**, sa hodnotí 4 hodiny po jeho začiatku, alebo keď sa začne ďalší:
+
+| Čo sa stalo po vrchole | Hovorí to: správny faktor bol | Váha |
+|---|---|---|
+| glykémia pod 3,9 mmol/l (70 mg/dl) | 80 % faktora, ktorý pôsobil | 3× |
+| glykémia pod 4,4 mmol/l (80 mg/dl) | 90 % | 2× |
+| nič z ostatného | 100 % | 1× |
+| viac než 60 minút nad 10 mmol/l (180 mg/dl), ale dobrý koniec | 105 % | 1× |
+| glykémia skončí viac než 1,7 mmol/l (30 mg/dl) nad cieľom, aj po započítaní zostávajúceho IOB | 110 % | 1× |
+
+Hypo uberie viac, než vysoká glykémia pridá, a ráta sa trikrát. Faktor preto klesá rýchlo a rastie
+pomaly.
+
+„Faktor, ktorý pôsobil“ je dôležitý: vzostup, pri ktorom učenie už dalo 108 % a ktorý skončil
+dobre, hovorí „108 % bolo správne“, nie „100 % bolo správne“. Bez toho by sa učenie učilo
+z vlastnej práce a točilo by sa v kruhu.
+
+**Faktor pre terajší vzostup** je vážený priemer z podobných vzostupov, medzi 80 % a tvojím
+stropom. Zmena menšia než 2 % sa nerobí.
+
+| Aby boli SMB | Treba |
+|---|---|
+| slabšie | 4 podobné vzostupy |
+| silnejšie | 8 podobných vzostupov, z nich 5 s terajšími nastaveniami AutoISF, **a** otvorenú časť týždňa |
+
+**Časť týždňa** je jeden typ dňa a štyri hodiny dňa, napríklad „Work day, 12:00 to 16:00“. Pre
+silnejšie SMB je otvorená, keď platí všetko z tohto:
+
+| Pravidlo | Hranica |
+|---|---|
+| vzostupy v tejto časti za posledných 56 dní | 12 alebo viac |
+| z nich vzostupy s terajšími nastaveniami AutoISF | 6 alebo viac |
+| kontrola na minulosti (kapitola 11.4) | za všetky časti bol model bližšie než „bez zmeny“ častejšie než ďalej a v tejto časti boli bližšie aj jeho odhady pre silnejšie SMB |
+| žiadne hypo po vzostupe v tejto časti | za posledných 7 dní |
+
+**Terajšie nastavenia AutoISF.** Vzostup so slabšími nastaveniami nič nehovorí o faktore navyše
+k silnejším. Preto sa pri každom vzostupe uloží jedno číslo za nastavenia jeho času: 15 čísel
+AutoISF (z nastavení alebo z Easy tuningu), prepínač váh AutoISF, max IOB a oboje max minúty SMB.
+Keď niektoré z nich zmeníš, SMB sa nezosilňujú, kým nie je dosť vzostupov s novými nastaveniami:
+asi týždeň pri jedle, ktoré ješ každý deň. Vzostupy z času pred zapnutím učenia také číslo nemajú.
+Môžu SMB zoslabiť, ale nikdy zosilniť.
+
+**Kde faktor pôsobí.** Na ISF, ktoré AutoISF vypočítal pre daný beh slučky, rovnako ako vlastné
+faktory AutoISF: 110 % spraví ISF o 10 % menšie. ISF nikdy neopustí autoISF_min a autoISF_max; kde
+je AutoISF už na hranici, nič sa nepridá. Faktor pôsobí, kým vzostup trvá: najviac 2 hodiny a kým
+glykémia nie je viac než 1 mmol/l (18 mg/dl) pod najvyššou hodnotou vzostupu.
+
+Je určený pre SMB. V behu slučky, ktorý SMB dať nemôže, ostáva ISF, ako je: SMB sú vypnuté, cieľ je
+nepárny (pri „SMB on even targets“), IOB je nad svojím limitom alebo je zatvorená ranná brána
+(wake gate).
+
+**Čo znamená 110 %.** Je to ISF celého behu slučky, nie veľkosť jedného SMB. S týmto ISF sa preto
+rátajú aj predikcie daného behu a dočasný bazál, ktorý beh nastaví, tak ako pri každom faktore
+AutoISF. Za celý vzostup je 110 % asi o 10 % viac inzulínu. Jeden SMB sa môže zmeniť aj o viac,
+lebo ISF určuje aj to, o koľko má glykémiu ešte znížiť inzulín, ktorý už pôsobí (IOB). Max IOB,
+max minúty SMB a max bazál obmedzujú každý beh ako doteraz.
+
+**Dočasné ciele a pravidlá krokov.** Kým beží dočasný cieľ alebo kým slučku brzdí „Sport guard“
+či „Effort protection“ z kapitoly 6, faktor je 100 %. Vzostup, v ktorom taký čas nastal počas
+4 hodín, keď sa sleduje, sa nepoužije na učenie: to, ako skončil, o faktore nič nehovorí. Pri
+vzostupe, ktorý slučka nevidela, sa dočasný cieľ prečíta z histórie. „Longer SMB interval after
+activity“ a „Morning: SMB only after waking“ sa sem nerátajú: sú zapnuté príliš často a učenie by
+sa nemalo z čoho učiť.
+
+### 11.3 Bazál v pokojnom čase
+
+**Pokojná hodina** je celá hodina z minulosti, pre ktorú platí všetko z tohto:
+
+| Pravidlo | Hranica |
+|---|---|
+| žiadny rýchly vzostup glykémie (ako v 11.2) v hodine a pred ňou | 3 hodiny |
+| žiadne sacharidy a žiadne jedlo cez tlačidlo Eating v hodine a pred ňou | 4 hodiny |
+| žiadna glykémia pod 3,9 mmol/l (70 mg/dl) pred hodinou | 3 hodiny |
+| merania glykémie v hodine | 10 alebo viac, bez medzery dlhšej než 15 minút |
+| zmena glykémie za hodinu | najviac 2,0 mmol/l (36 mg/dl) |
+| IOB na začiatku hodiny | najviac 2 hodiny bazálu, nad nulou alebo pod ňou |
+
+Je to širšie než kontrola bazálu z kapitoly 10: SMB pred hodinou je povolené, lebo inzulín, ktorý
+ešte pôsobí, sa započíta. Čím viac IOB, tým menej však hodina váži: pri IOB vo výške jednej hodiny
+bazálu má polovičnú váhu.
+
+Pre pokojnú hodinu sa potreba vyráta ako v kapitole 10.2. Potom sa zapíše ako časť bazálu
+z profilu: potreba o 0,2 U menšia pri bazáli 0,8 U/h je 75 %. Žiadna hodina nepovie menej než 50 %
+ani viac než 150 %.
+
+Hodina s hypom a takmer bez IOB (najviac pol hodiny bazálu) hovorí 75 % a ráta sa dvakrát.
+
+**Odpoveď pre terajší pokojný čas** je vážený priemer z podobných pokojných hodín.
+
+| Hodiny hovoria | Čo sa stane |
+|---|---|
+| menej než 98 % | bazál sa zníži na túto hodnotu, najnižšie na 80 % |
+| 98 % až 102 % | nič |
+| viac než 102 % | nič. Karta číslo ukáže. Bazál sa odtiaľto nikdy nezvyšuje: pozri kontrolu bazálu (Basal check) |
+
+Bazál sa zníži, len keď platí všetko z tohto:
+
+| Pravidlo | Hranica |
+|---|---|
+| teraz je pokojný čas | žiadny rýchly vzostup glykémie za posledné 3 hodiny |
+| podobné pokojné hodiny | 8 alebo viac |
+| časť týždňa je otvorená | 20 alebo viac pokojných hodín v nej a kontrola na minulosti (11.4) dopadla dobre |
+| nebeží dočasný cieľ a pravidlá krokov slučku nebrzdia | |
+| autosens nevidí rezistenciu | jeho pomer je 1,0 alebo menej |
+| terajšia glykémia | najviac 1,5 mmol/l (27 mg/dl) nad cieľom |
+
+**Ako.** Beh slučky dostane pomer citlivosti rovnakou cestou, akou ho dáva autosens: bazál a ISF
+sa hýbu spolu. Pri zapnutom autosens sa použije nižší z oboch pomerov, nikdy ich súčin, lebo oba
+čítajú z glykémie to isté. V logu behu slučky je potom „Autosens ratio: 0.9“ a „Adjusting basal
+from … to …“.
+
+Ak je v AAPS zapnuté „Sensitivity raises target“ (predvolene je), zdvihne sa aj cieľ daného behu,
+rovnako ako pri autosens: pri 80 % sa z cieľa 5,5 mmol/l (100 mg/dl) stane 6,1 mmol/l (110 mg/dl).
+
+### 11.4 Kontrola na minulosti
+
+Skôr než model smie zosilniť SMB alebo znížiť bazál, musí na tvojej vlastnej minulosti ukázať, že
+je lepší než nerobiť nič.
+
+Každý vzostup a každá pokojná hodina z posledných 28 dní sa odhadne zo vzoriek **spred svojho
+dňa**, nikdy z neskorších. Odhad sa potom porovná s tým, čo bolo správne:
+
+- **bližšie** než „bez zmeny“ (100 %): bod pre model,
+- **ďalej**: bod proti nemu.
+
+Karta ukazuje obe čísla, za všetky časti týždňa spolu aj za každú zvlášť. Časť týždňa je otvorená,
+len keď platí oboje:
+
+- za všetky časti má model viac bodov pre než proti,
+- v danej časti boli jeho odhady pre to, čo sa má otvoriť (silnejšie SMB alebo menej bazálu),
+  bližšie než „bez zmeny“.
+
+Časť, v ktorej to model nikdy nenavrhol, tam nič neukázal, preto ostáva zatvorená. To, že mal
+pravdu pri slabších SMB, časť pre silnejšie SMB neotvorí.
+
+Slabšie SMB na túto kontrolu nečakajú. Hypo sa berie za slovo.
+
+### 11.5 Karta
+
+| Riadok | Čo hovorí |
+|---|---|
+| Model of 12:40: 172 rises and 880 quiet hours. | kedy bol model naposledy postavený a z čoho |
+| Now: … | čo učenie spravilo v poslednom behu slučky, a prečo nič, ak nespravilo nič |
+| Check on the last 28 days: … | kontrola z 11.4 za všetky časti týždňa |
+| Work day, 12:00 to 16:00 … 108 % | jedna časť týždňa: čo jej vzorky hovoria v priemere, koľko ich je, kontrola v tejto časti a či je otvorená, alebo na čo čaká |
+
+V logu slučky je pre každý beh jeden riadok, ktorý sa začína `learning:`, vedľa riadku `steps:`
+z kapitoly 6, napríklad `learning: rise, SMB x1.08 (14 rises like this); ISF 42.0 -> 38.9`.
+
+### 11.6 Čo nevie
+
+- **Veľkosť jedla.** Malý a veľký obed vyzerajú rovnako, kým rozdiel neukáže glykémia. Trochu
+  pomáha, ako rýchlo sa vzostup začne. Viac pomáha tlačidlo Eating, ak sa používa: vzostupy s inou
+  veľkosťou jedla majú polovičnú váhu.
+- **Prečo glykémia stúpa.** Jedlo, stres aj upchatá kanyla sú všetko „vzostup“.
+- **Jedlá v nezvyčajnom čase.** Učenie vie, čo potrebuje tvoj utorkový obed, lebo ich bolo veľa.
+  Pre koláč o 15:00 je podobných chvíľ málo a nič sa nezmení.
+- **Typ dňa skôr, než akcia prebehla.** Ráno vo sviatok, pred 11:00, sa všedný deň ešte ráta ako
+  pracovný.
+- **Senzor.** Hypo z preležania senzora vyzerá ako skutočné hypo. Pri SMB to učenie len spraví
+  opatrnejším; pri bazáli ho môže v také noci o pár percent znížiť.
+- **Dni, ktoré nie sú ako ostatné.** O chorobe ani výmene kanyly nevie. Kontrola na minulosti
+  hovorí len to, že model mal pravdu častejšie než nie.
+- **Tvoje nastavenia.** Ak nastavenia AutoISF meníš často, časť pre SMB väčšinou čaká.
+- **Hypá z nastavení, ktoré si už zmenil.** Keď si AutoISF pre hypá zoslabil, učenie si tie hypá
+  ešte pár týždňov pamätá a môže SMB zoslabiť viac, než treba. Vzostupy s inými nastaveniami majú
+  váhu 0,3 a každá vzorka má po 21 dňoch polovičnú váhu.
+
+Čísla tejto kapitoly (0,5 mmol/l, 4 hodiny, 80 % až 110 %, 4 a 8 vzostupov, 12 a 6, 7 dní,
+20 hodín, šírky, 21 a 56 dní) sú opatrný prvý odhad, nie overené dávkovanie.
+
+Pre vývojárov: balík `openAPSAutoISF/learning` – `LearningRules` (každé pravidlo a číslo),
+`ActivitySignals` (kroky a tep), `LearningEngine` (čítanie histórie, beh slučky, model),
+`LearningCodec` (úložisko), `Learning` (strana appky), `LearningViewModel` a `LearningCard`.
+V `OpenAPSAutoISFPlugin.invoke` sa učenie pýta pred `autoISF()` (`learning.before`), faktor SMB ide
+na `variable_sens` po `loop_smb` (`learning.sens`) a časť pre bazál vstupuje ako kópia výsledku
+autosens. Kľúče: `autoISF_learning_smb`, `autoISF_learning_smb_max`, `autoISF_learning_basal`
+a úložisko `autoISF_learning_samples` a `autoISF_learning_progress` (neexportuje sa). Testy:
+`LearningRulesTest`, `ActivitySignalsTest`, `LearningCodecTest`, `LearningEngineTest`.
