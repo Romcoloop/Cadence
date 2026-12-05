@@ -758,8 +758,10 @@ a tep. Jedlo netreba zadávať: vzostup sa číta z krivky glykémie.
 Toto je jediná časť forku, ktorá mení dávkovanie sama. Nemení žiadne nastavenie ani profil. Max
 IOB, max minúty SMB, max bazál a hranice AutoISF platia nad tým ako doteraz.
 
-> **Stav:** nové, vo vetve `learning`. Na telefóne to ešte nebežalo. Pravidlá sú overené unit
-> testami na vymyslených krivkách glykémie, nie na skutočných dátach.
+> **Stav:** nové, vo vetve `learning`. Na telefóne nainštalované 5. 12. 2026: nastavenia a karta sa
+> zobrazujú a história sa prečíta. Dávkovanie v behu slučky zatiaľ nezmenilo. Pravidlá sú overené
+> unit testami na vymyslených krivkách glykémie. Jedno pravidlo sa zmenilo po prvom pohľade na
+> skutočné dáta: aj slabšie SMB teraz čakajú na kontrolu na minulosti (kapitola 11.4).
 
 **Kde:** nastavenia pluginu OpenAPS AutoISF → **Learning**:
 
@@ -826,8 +828,8 @@ vzostup sa začína najskôr 2 hodiny po predošlom; skoršie stúpanie patrí k
 | viac než 60 minút nad 10 mmol/l (180 mg/dl), ale dobrý koniec | 105 % | 1× |
 | glykémia skončí viac než 1,7 mmol/l (30 mg/dl) nad cieľom, aj po započítaní zostávajúceho IOB | 110 % | 1× |
 
-Hypo uberie viac, než vysoká glykémia pridá, a ráta sa trikrát. Faktor preto klesá rýchlo a rastie
-pomaly.
+Hypo uberie viac, než vysoká glykémia pridá, a ráta sa trikrát. To, čo vzostupy hovoria, preto
+klesá rýchlo a rastie pomaly.
 
 „Faktor, ktorý pôsobil“ je dôležitý: vzostup, pri ktorom učenie už dalo 108 % a ktorý skončil
 dobre, hovorí „108 % bolo správne“, nie „100 % bolo správne“. Bez toho by sa učenie učilo
@@ -838,11 +840,17 @@ stropom. Zmena menšia než 2 % sa nerobí.
 
 | Aby boli SMB | Treba |
 |---|---|
-| slabšie | 4 podobné vzostupy |
-| silnejšie | 8 podobných vzostupov, z nich 5 s terajšími nastaveniami AutoISF, **a** otvorenú časť týždňa |
+| slabšie | 4 podobné vzostupy **a** časť týždňa otvorenú pre slabšie SMB |
+| silnejšie | 8 podobných vzostupov, z nich 5 s terajšími nastaveniami AutoISF, **a** časť týždňa otvorenú pre silnejšie SMB |
 
 **Časť týždňa** je jeden typ dňa a štyri hodiny dňa, napríklad „Work day, 12:00 to 16:00“. Pre
-silnejšie SMB je otvorená, keď platí všetko z tohto:
+silnejšie SMB a pre slabšie SMB sa otvára každá zvlášť.
+
+Pre **slabšie** SMB je otvorená, keď kontrola na minulosti (kapitola 11.4) dopadla dobre za všetky
+časti a v tejto časti boli odhady pre slabšie SMB bližšie než „bez zmeny“. Netreba na to vzostupy
+s terajšími nastaveniami AutoISF a hypo ju nezatvorí.
+
+Pre **silnejšie** SMB je otvorená, keď platí všetko z tohto:
 
 | Pravidlo | Hranica |
 |---|---|
@@ -932,8 +940,8 @@ rovnako ako pri autosens: pri 80 % sa z cieľa 5,5 mmol/l (100 mg/dl) stane 6,1 
 
 ### 11.4 Kontrola na minulosti
 
-Skôr než model smie zosilniť SMB alebo znížiť bazál, musí na tvojej vlastnej minulosti ukázať, že
-je lepší než nerobiť nič.
+Skôr než model smie zmeniť SMB alebo znížiť bazál, musí na tvojej vlastnej minulosti ukázať, že je
+lepší než nerobiť nič.
 
 Každý vzostup a každá pokojná hodina z posledných 28 dní sa odhadne zo vzoriek **spred svojho
 dňa**, nikdy z neskorších. Odhad sa potom porovná s tým, čo bolo správne:
@@ -945,13 +953,15 @@ Karta ukazuje obe čísla, za všetky časti týždňa spolu aj za každú zvlá
 len keď platí oboje:
 
 - za všetky časti má model viac bodov pre než proti,
-- v danej časti boli jeho odhady pre to, čo sa má otvoriť (silnejšie SMB alebo menej bazálu),
-  bližšie než „bez zmeny“.
+- v danej časti boli jeho odhady pre to, čo sa má otvoriť (silnejšie SMB, slabšie SMB alebo menej
+  bazálu), bližšie než „bez zmeny“.
 
 Časť, v ktorej to model nikdy nenavrhol, tam nič neukázal, preto ostáva zatvorená. To, že mal
-pravdu pri slabších SMB, časť pre silnejšie SMB neotvorí.
+pravdu pri slabších SMB, časť pre silnejšie SMB neotvorí, a naopak.
 
-Slabšie SMB na túto kontrolu nečakajú. Hypo sa berie za slovo.
+Na túto kontrolu čakajú aj slabšie SMB. Hypo po vzostupe je často náhoda: na prvých skutočných
+dátach boli odhady pre slabšie SMB ďalej než „bez zmeny“ pri 8 z 9 vzostupov. Občasné hypo preto
+SMB nezoslabí. Hypo však ďalej na 7 dní zatvára svoju časť týždňa pre silnejšie SMB.
 
 ### 11.5 Karta
 
@@ -960,7 +970,7 @@ Slabšie SMB na túto kontrolu nečakajú. Hypo sa berie za slovo.
 | Model of 12:40: 172 rises and 880 quiet hours. | kedy bol model naposledy postavený a z čoho |
 | Now: … | čo učenie spravilo v poslednom behu slučky, a prečo nič, ak nespravilo nič |
 | Check on the last 28 days: … | kontrola z 11.4 za všetky časti týždňa |
-| Work day, 12:00 to 16:00 … 108 % | jedna časť týždňa: čo jej vzorky hovoria v priemere, koľko ich je, kontrola v tejto časti a či je otvorená, alebo na čo čaká |
+| Work day, 12:00 to 16:00 … 108 % | jedna časť týždňa: čo jej vzorky hovoria v priemere, koľko ich je, kontrola v tejto časti a či je otvorená, alebo na čo čaká. Časť vzostupov má jeden riadok pre silnejšie SMB a jeden pre slabšie SMB |
 
 V logu slučky je pre každý beh jeden riadok, ktorý sa začína `learning:`, vedľa riadku `steps:`
 z kapitoly 6, napríklad `learning: rise, SMB x1.08 (14 rises like this); ISF 42.0 -> 38.9`.

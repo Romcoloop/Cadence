@@ -419,12 +419,61 @@ class LearningRulesTest {
     }
 
     @Test
-    fun weakerSmbsAreNeverHeldBack() {
+    fun weakerSmbsNeedAPartOfTheWeekThatIsOpenForThem() {
         val answer = SmbAnswer(0.90, 0.90, 5, Why.Used)
-        val closed = PartRow(Bucket.of(noon), 5, 0.90, Score(), Why.NotBetter)
+        val bucket = Bucket.of(noon)
+        val openForWeaker = PartRow(bucket, 5, 0.90, Score(), Why.PartTooSmall, 7, weakerOpen = true)
+        // Open for stronger SMBs is not open for weaker ones.
+        val openForStronger = PartRow(bucket, 20, 0.90, Score(), Why.Used)
 
-        assertNear(0.90, LearningRules.inPart(answer, closed).factor)
-        assertNear(0.90, LearningRules.inPart(answer, null).factor)
+        assertNear(0.90, LearningRules.inPart(answer, openForWeaker).factor)
+        assertEquals(1.0, LearningRules.inPart(answer, openForStronger).factor)
+        assertEquals(Why.NotBetter, LearningRules.inPart(answer, openForStronger).why)
+        assertEquals(1.0, LearningRules.inPart(answer, null).factor)
+        assertEquals(Why.NotBetter, LearningRules.inPart(answer, null).why)
+    }
+
+    @Test
+    fun aPartOpenForWeakerSmbsIsNotOpenForStrongerOnes() {
+        val answer = SmbAnswer(1.08, 1.08, 14, Why.Used)
+        val openForWeaker = PartRow(Bucket.of(noon), 20, 1.08, Score(), Why.NotBetter, weakerOpen = true)
+
+        assertEquals(1.0, LearningRules.inPart(answer, openForWeaker).factor)
+        assertEquals(Why.NotBetter, LearningRules.inPart(answer, openForWeaker).why)
+    }
+
+    @Test
+    fun lowsThatComeAgainAndAgainOpenAPartForWeakerSmbs() {
+        // A low after the rise on each of 20 days: the model guesses weaker SMBs, and it is right.
+        val rises = (1..20).map { rise(it, RiseEnd.Low) }
+
+        val scores = LearningRules.riseScores(rises, now, 1.10, ::startOfDay)
+        val part = LearningRules.riseParts(rises, scores, now, 7).single()
+
+        assertTrue(part.weakerOpen)
+        val answer = LearningRules.smb(rises, noon, 12.0, null, now, 7, 1.10)
+        assertNear(0.80, LearningRules.inPart(answer, part).factor)
+    }
+
+    @Test
+    fun aLowNowAndThenDoesNotOpenAPartForWeakerSmbs() {
+        // One low in five rises. After each low the model guesses weaker SMBs for the next rises, but
+        // those end fine: the guess was further away than "no change" more often than closer.
+        val rises = (1..25).map { rise(it, if (it % 5 == 0) RiseEnd.Low else RiseEnd.Fine) }
+
+        val scores = LearningRules.riseScores(rises, now, 1.10, ::startOfDay)
+        val weaker = scores.weaker.values.fold(Score()) { sum, score -> sum + score }
+        val part = LearningRules.riseParts(rises, scores, now, 7).single()
+
+        assertTrue(weaker.count > 0, "the model never guessed weaker SMBs")
+        assertTrue(weaker.worse > weaker.better, "weaker guesses: ${weaker.better} closer, ${weaker.worse} further away")
+        assertFalse(part.weakerOpen)
+        // The rises still say "a little weaker", but the part of the week holds that back.
+        val answer = LearningRules.smb(rises, noon, 12.0, null, now, 7, 1.10)
+        assertEquals(Why.Used, answer.why)
+        assertTrue(answer.factor < 1.0)
+        assertEquals(1.0, LearningRules.inPart(answer, part).factor)
+        assertEquals(Why.NotBetter, LearningRules.inPart(answer, part).why)
     }
 
     @Test
@@ -446,6 +495,8 @@ class LearningRulesTest {
         assertEquals(20, part.count)
         assertNear(1.10, part.typical)
         assertEquals(Why.Used, part.why)
+        // Being right about stronger SMBs says nothing about weaker ones.
+        assertFalse(part.weakerOpen)
     }
 
     @Test
@@ -494,6 +545,7 @@ class LearningRulesTest {
         // The model guessed the lows, so the check on the past is good ...
         assertTrue(scores.all.values.fold(Score()) { sum, score -> sum + score }.good)
         assertEquals(20, part.count)
+        assertTrue(part.weakerOpen)
         // ... but it never asked for stronger SMBs here, so it has shown nothing about them.
         assertTrue(scores.stronger.isEmpty())
         assertEquals(Why.NotBetter, part.why)

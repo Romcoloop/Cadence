@@ -23,8 +23,11 @@ data class LearningPartUi(
     val title: String,
     /** What the samples of the part say on average, in percent. */
     val value: String,
-    /** How many samples there are, how the check on the past went, and whether the part is open. */
-    val note: String
+    /**
+     * One line each: how many samples there are and how the check on the past went, and whether the
+     * part is open. A part of rises has a line for stronger SMBs and one for weaker SMBs.
+     */
+    val notes: List<String>
 )
 
 /** One of the two parts of the learning on the card: SMB in a rise, or basal in a quiet time. */
@@ -104,14 +107,14 @@ class LearningViewModel(
                 info = rh.gs(ApsStrings.autoisf_learning_smb_info, percent(LearningRules.MIN_FACTOR), percent(state.smbMax)),
                 off = !state.smbOn,
                 score = scoreLine(state.riseScore, ApsStrings.autoisf_learning_score_rises),
-                rows = state.riseRows.map { partUi(it, ApsStrings.autoisf_learning_part_rises, ApsStrings.autoisf_learning_part_not_shown_smb) }
+                rows = state.riseRows.map { risePartUi(it) }
             ),
             basal = LearningSectionUi(
                 title = rh.gs(ApsStrings.autoisf_learning_basal_title),
                 info = rh.gs(ApsStrings.autoisf_learning_basal_info, percent(LearningRules.MIN_FACTOR), LearningRules.QUIET_AFTER_RISE_HOURS),
                 off = !state.basalOn,
                 score = scoreLine(state.quietScore, ApsStrings.autoisf_learning_score_hours),
-                rows = state.quietRows.map { partUi(it, ApsStrings.autoisf_learning_part_hours, ApsStrings.autoisf_learning_part_not_shown_basal) }
+                rows = state.quietRows.map { quietPartUi(it) }
             ),
             notes = listOfNotNull(
                 rh.gs(ApsStrings.autoisf_learning_no_steps).takeIf { state.builtAt != 0L && !state.hasSteps },
@@ -159,25 +162,46 @@ class LearningViewModel(
         if (score.count == 0) rh.gs(ApsStrings.autoisf_learning_score_none)
         else rh.gs(text, LearningRules.SCORE_DAYS, score.better, score.count, score.worse)
 
-    /** [notShown] is the sentence for a part the check on the past has not opened: it names what the part is for. */
-    private fun partUi(row: PartRow, text: TextRef, notShown: TextRef): LearningPartUi {
+    /** The kind of day and the hours of a part of the week: Work day, 12:00 to 16:00. */
+    private fun partTitle(row: PartRow): String {
         val day = rh.gs(if (row.bucket.workDay) ApsStrings.autoisf_learning_work_day else ApsStrings.autoisf_learning_day_off)
         val from = row.bucket.block * Bucket.BLOCK_MINUTES * SECONDS_PER_MINUTE
         val to = ((row.bucket.block + 1) % Bucket.BLOCKS) * Bucket.BLOCK_MINUTES * SECONDS_PER_MINUTE
-        return LearningPartUi(
-            title = rh.gs(ApsStrings.autoisf_learning_part, day, learning.dateUtil.timeStringFromSeconds(from), learning.dateUtil.timeStringFromSeconds(to)),
-            value = rh.gs(ApsStrings.autoisf_learning_part_value, percent(row.typical)),
-            note = rh.gs(text, row.count, row.score.better, row.score.count, partState(row, notShown))
-        )
+        return rh.gs(ApsStrings.autoisf_learning_part, day, learning.dateUtil.timeStringFromSeconds(from), learning.dateUtil.timeStringFromSeconds(to))
     }
 
-    /** One sentence that says whether the part of the week is open, and what it waits for. */
-    private fun partState(row: PartRow, notShown: TextRef): String = when (row.why) {
-        Why.Used          -> rh.gs(ApsStrings.autoisf_learning_part_open)
-        Why.PartTooSmall  -> rh.gs(ApsStrings.autoisf_learning_part_missing, row.missing)
-        Why.TuningChanged -> rh.gs(ApsStrings.autoisf_learning_part_missing_tuning, row.missing)
-        Why.AfterLow      -> rh.gs(ApsStrings.autoisf_learning_part_after_low, LearningRules.LOW_PAUSE_DAYS)
-        else              -> rh.gs(notShown)
+    /** A part of rises: SMBs can be opened two ways, so it has a line for each. */
+    private fun risePartUi(row: PartRow): LearningPartUi = LearningPartUi(
+        title = partTitle(row),
+        value = rh.gs(ApsStrings.autoisf_learning_part_value, percent(row.typical)),
+        notes = listOf(
+            rh.gs(ApsStrings.autoisf_learning_part_rises, row.count, row.score.better, row.score.count),
+            strongerState(row),
+            rh.gs(if (row.weakerOpen) ApsStrings.autoisf_learning_weaker_open else ApsStrings.autoisf_learning_weaker_not_shown)
+        )
+    )
+
+    /** A part of quiet hours: basal is only ever lowered, so one line is enough. */
+    private fun quietPartUi(row: PartRow): LearningPartUi = LearningPartUi(
+        title = partTitle(row),
+        value = rh.gs(ApsStrings.autoisf_learning_part_value, percent(row.typical)),
+        notes = listOf(rh.gs(ApsStrings.autoisf_learning_part_hours, row.count, row.score.better, row.score.count, quietState(row)))
+    )
+
+    /** One sentence that says whether the part of the week is open for stronger SMBs, and what it waits for. */
+    private fun strongerState(row: PartRow): String = when (row.why) {
+        Why.Used          -> rh.gs(ApsStrings.autoisf_learning_stronger_open)
+        Why.PartTooSmall  -> rh.gs(ApsStrings.autoisf_learning_stronger_missing, row.missing)
+        Why.TuningChanged -> rh.gs(ApsStrings.autoisf_learning_stronger_tuning, row.missing)
+        Why.AfterLow      -> rh.gs(ApsStrings.autoisf_learning_stronger_after_low, LearningRules.LOW_PAUSE_DAYS)
+        else              -> rh.gs(ApsStrings.autoisf_learning_stronger_not_shown)
+    }
+
+    /** One sentence that says whether the part of the week is open for less basal, and what it waits for. */
+    private fun quietState(row: PartRow): String = when (row.why) {
+        Why.Used         -> rh.gs(ApsStrings.autoisf_learning_part_open)
+        Why.PartTooSmall -> rh.gs(ApsStrings.autoisf_learning_part_missing, row.missing)
+        else             -> rh.gs(ApsStrings.autoisf_learning_part_not_shown_basal)
     }
 
     private fun percent(factor: Double): Int = (factor * PERCENT).roundToInt()

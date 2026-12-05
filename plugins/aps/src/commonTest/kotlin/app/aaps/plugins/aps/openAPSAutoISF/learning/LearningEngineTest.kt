@@ -66,6 +66,17 @@ class LearningEngineTest {
         }
     }
 
+    /** The same meal, back at 100 two hours after the peak: a fine end. */
+    private val mealThatEndsFine: (Long) -> Double? = {
+        val m = minuteOfDay(it)
+        when {
+            m < 720 -> 100.0
+            m < 780 -> 100.0 + 4.0 * (m - 720) / 5.0
+            m < 900 -> 148.0 - 48.0 * (m - 780) / 120.0
+            else    -> 100.0
+        }
+    }
+
     /** One loop run at 12:15 of [dayStart], in the rise of the meal, and then the reading of the history at 17:00. */
     private suspend fun loopDay(dayStart: Long, paused: Boolean = false): LearningRun {
         app.time = dayStart + 12 * hour + 15 * minute
@@ -530,6 +541,25 @@ class LearningEngineTest {
         assertEquals(Why.Used, engine.state().now?.smb?.why)
         // AutoISF made 40 of 60: its factor of 1.5 becomes 1.2.
         assertEquals(50.0, engine.sens(40.0, 60.0, 0.7, 2.0), 0.0001)
+    }
+
+    @Test
+    fun aLowNowAndThenInTheHistoryDoesNotMakeSmbsWeaker() = runTest {
+        // A low after the meal on every fifth day, a fine end on the other days.
+        app.glucoseAt = { if ((it / day) % 5 == 0L) mealWithALow(it) else mealThatEndsFine(it) }
+        app.time = saturday + 4 * day + 12 * hour + 15 * minute
+        readAll()
+
+        val run = engine.before(paused = false)
+
+        // The rises like this one say "a little weaker", but on the past that guess was wrong more often than right.
+        assertEquals(1.0, run.smbFactor)
+        val now = assertNotNull(engine.state().now)
+        assertTrue(now.smb.estimate < 1.0, "estimate: ${now.smb.estimate}")
+        assertEquals(Why.NotBetter, now.smb.why)
+        assertTrue(engine.state().riseRows.none { it.weakerOpen })
+        // The ISF of AutoISF stays as it is.
+        assertEquals(40.0, engine.sens(40.0, 60.0, 0.7, 2.0), 0.0001)
     }
 
     @Test

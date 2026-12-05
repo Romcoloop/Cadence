@@ -105,6 +105,8 @@ private fun LearningPartRow(row: LearningPartUi) {
                 color = MaterialTheme.colorScheme.onSurface
             )
         }
-        Text(text = row.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        row.notes.forEach { note ->
+            Text(text = note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }

@@ -770,8 +770,10 @@ the same steps and heart rate. No meal has to be entered: a rise is read from th
 This is the one part of the fork that changes dosing by itself. It changes no setting and not the
 profile. Max IOB, the max SMB minutes, max basal and the limits of AutoISF hold after it, as before.
 
-> **Status:** new, in the branch `learning`. It has not run on a phone yet. The rules were checked
-> with unit tests on made-up glucose curves, not on real data.
+> **Status:** new, in the branch `learning`. Installed on a phone on 5 December 2026: the settings
+> and the card are shown, and the history is read. It has not changed dosing in a loop run yet. The
+> rules were checked with unit tests on made-up glucose curves. One rule was changed after the first
+> look at real data: weaker SMBs now wait for the check on the past too (chapter 11.4).
 
 **Where:** settings of the OpenAPS AutoISF plugin → **Learning**:
 
@@ -840,8 +842,8 @@ sooner belongs to the same rise.
 | more than 60 minutes above 10 mmol/l (180 mg/dl), but a fine end | 105 % | once |
 | glucose will end more than 1.7 mmol/l (30 mg/dl) above the target, with the IOB that is left counted in | 110 % | once |
 
-A low takes away more than a high adds, and it counts three times. So the factor goes down fast and
-goes up slowly.
+A low takes away more than a high adds, and it counts three times. So what the rises say goes down
+fast and goes up slowly.
 
 "The factor that worked" matters: a rise in which the learning already gave 108 % and that ended
 fine says "108 % was right", not "100 % was right". Without this the learning would learn from its
@@ -852,11 +854,17 @@ limit. A change of less than 2 % is not made.
 
 | To make SMBs | It needs |
 |---|---|
-| weaker | 4 rises like this one |
-| stronger | 8 rises like this one, 5 of them with the AutoISF settings of now, **and** an open part of the week |
+| weaker | 4 rises like this one, **and** a part of the week that is open for weaker SMBs |
+| stronger | 8 rises like this one, 5 of them with the AutoISF settings of now, **and** a part of the week that is open for stronger SMBs |
 
 **A part of the week** is one kind of day and four hours of the day, for example "Work day, 12:00
-to 16:00". It is open for stronger SMBs when all of this is true:
+to 16:00". It is opened for stronger SMBs and for weaker SMBs each on their own.
+
+It is open for **weaker** SMBs when the check on the past (chapter 11.4) is good over all parts, and
+in this part the guesses for weaker SMBs were closer than "no change". It needs no rises with the
+AutoISF settings of now, and a low does not close it.
+
+It is open for **stronger** SMBs when all of this is true:
 
 | Rule | Limit |
 |---|---|
@@ -949,8 +957,8 @@ goes up too, as it does with autosens: 80 % makes a target of 5.5 mmol/l (100 mg
 
 ### 11.4 The check on the past
 
-Before the model may make SMBs stronger or lower basal, it has to show on your own past that it is
-better than doing nothing.
+Before the model may change SMBs or lower basal, it has to show on your own past that it is better
+than doing nothing.
 
 Each rise and each quiet hour of the last 28 days is guessed from the samples **before its own
 day**, never from later ones. The guess is then held next to what was right:
@@ -962,13 +970,15 @@ The card shows both numbers, for all parts of the week together and for each par
 week is open only when both of these are true:
 
 - over all parts, the model has more points for it than against it,
-- in that part, its guesses for the thing that is to be opened (stronger SMBs, or less basal) were
-  closer than "no change".
+- in that part, its guesses for the thing that is to be opened (stronger SMBs, weaker SMBs, or less
+  basal) were closer than "no change".
 
 A part in which the model never asked for that has shown nothing there, so it stays closed. Being
-right about weaker SMBs does not open a part for stronger ones.
+right about weaker SMBs does not open a part for stronger ones, and the other way round.
 
-Weaker SMBs do not wait for this check. A low is taken at its word.
+Weaker SMBs wait for this check too. A low after a rise is often chance: on the first real data the
+guesses for weaker SMBs were further away than "no change" in 8 of 9 rises. So a low now and then
+does not make SMBs weaker. A low still closes its part of the week for stronger SMBs for 7 days.
 
 ### 11.5 The card
 
@@ -977,7 +987,7 @@ Weaker SMBs do not wait for this check. A low is taken at its word.
 | Model of 12:40: 172 rises and 880 quiet hours. | when the model was last built, and from what |
 | Now: … | what the learning did in the newest loop run, and why it did nothing if it did nothing |
 | Check on the last 28 days: … | the check of 11.4 over all parts of the week |
-| Work day, 12:00 to 16:00 … 108 % | one part of the week: what its samples say on average, how many there are, the check in this part, and whether it is open or what it waits for |
+| Work day, 12:00 to 16:00 … 108 % | one part of the week: what its samples say on average, how many there are, the check in this part, and whether it is open or what it waits for. A part of rises has one line for stronger SMBs and one for weaker SMBs |
 
 The loop log has one line for each run that starts with `learning:`, next to the line `steps:` of
 chapter 6, for example `learning: rise, SMB x1.08 (14 rises like this); ISF 42.0 -> 38.9`.

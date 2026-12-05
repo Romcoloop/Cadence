@@ -479,25 +479,33 @@ object LearningRules {
     }
 
     /**
-     * The limits of the part of the week on [answer]. Weaker SMBs are never held back. Stronger SMBs
-     * need a part of the week that is open, see [riseParts].
+     * The limits of the part of the week on [answer], see [riseParts]. Both ways need a part of the
+     * week that is open for them: stronger SMBs one that is open for stronger SMBs, weaker SMBs one
+     * that is open for weaker SMBs.
+     *
+     * Weaker SMBs wait too. A low after a rise is often chance: on the first real data, the guesses
+     * for weaker SMBs were further away than "no change" in 8 of 9 rises.
      */
     fun inPart(answer: SmbAnswer, part: PartRow?): SmbAnswer = when {
-        answer.why != Why.Used || answer.factor <= 1.0 -> answer
-        part == null                                   -> answer.copy(factor = 1.0, why = Why.PartTooSmall)
-        part.why != Why.Used                           -> answer.copy(factor = 1.0, why = part.why)
-        else                                           -> answer
+        answer.why != Why.Used -> answer
+        answer.factor < 1.0    -> if (part?.weakerOpen == true) answer else answer.copy(factor = 1.0, why = Why.NotBetter)
+        part == null           -> answer.copy(factor = 1.0, why = Why.PartTooSmall)
+        part.why != Why.Used   -> answer.copy(factor = 1.0, why = part.why)
+        else                   -> answer
     }
 
     /**
      * How good [smb] was on the newest [SCORE_DAYS] days, for each part of the week: each rise is
      * guessed from the rises before its own day. [startOfDay] gives the midnight before a time.
      *
-     * The guesses for stronger SMBs are also counted on their own, see [RiseScores.stronger].
+     * The guesses for stronger SMBs and the ones for weaker SMBs are also counted on their own, see
+     * [RiseScores.stronger] and [RiseScores.weaker]. The guess is what [smb] says alone, without the
+     * limits of the part of the week: so a part that is closed can still show that it should be open.
      */
     fun riseScores(rises: List<RiseSample>, now: Long, maxFactor: Double, startOfDay: (Long) -> Long): RiseScores {
         val all = HashMap<Bucket, Score>()
         val stronger = HashMap<Bucket, Score>()
+        val weaker = HashMap<Bucket, Score>()
         for (rise in rises) {
             if (now - rise.start > SCORE_DAYS * DAY_MS) continue
             val guess = smb(rises, rise.situation, rise.slopeMgdl, rise.mealSize, rise.start, rise.tuning, maxFactor, startOfDay(rise.start)).factor
@@ -505,8 +513,9 @@ object LearningRules {
             val score = scoreOf(guess, rise.label, 1.0)
             all[bucket] = (all[bucket] ?: Score()) + score
             if (guess > 1.0) stronger[bucket] = (stronger[bucket] ?: Score()) + score
+            if (guess < 1.0) weaker[bucket] = (weaker[bucket] ?: Score()) + score
         }
-        return RiseScores(all, stronger)
+        return RiseScores(all, stronger, weaker)
     }
 
     /** A guess must be this much closer, or further away, than "no change" to count as better or worse. */
@@ -533,10 +542,14 @@ object LearningRules {
     private fun closer(score: Score): Boolean = score.errorModel < score.errorNoChange
 
     /**
-     * One line for each part of the week that has rises, and whether SMBs may be made stronger in it.
+     * One line for each part of the week that has rises, and whether SMBs may be made stronger in it
+     * ([PartRow.why]) or weaker ([PartRow.weakerOpen]).
      *
-     * A part is opened by the guesses for stronger SMBs alone ([RiseScores.stronger]): there the model
-     * must have asked for stronger SMBs before, and must have been closer than "no change" with it.
+     * A part is opened for stronger SMBs by the guesses for stronger SMBs alone
+     * ([RiseScores.stronger]): there the model must have asked for stronger SMBs before, and must have
+     * been closer than "no change" with it. The same holds for weaker SMBs with [RiseScores.weaker].
+     * Weaker SMBs do not need rises with the AutoISF numbers of now, and a low does not close the part
+     * for them.
      */
     fun riseParts(rises: List<RiseSample>, scores: RiseScores, now: Long, tuning: Int): List<PartRow> {
         val total = scores.all.values.fold(Score()) { sum, score -> sum + score }
@@ -560,7 +573,8 @@ object LearningRules {
                 !total.good || !closer(stronger) -> Why.NotBetter to 0
                 else                             -> Why.Used to 0
             }
-            PartRow(bucket, samples.size, if (weight > 0.0) round2(sum / weight) else 1.0, score, why, missing)
+            val weakerOpen = total.good && closer(scores.weaker[bucket] ?: Score())
+            PartRow(bucket, samples.size, if (weight > 0.0) round2(sum / weight) else 1.0, score, why, missing, weakerOpen)
         }.sortedWith(compareBy({ !it.bucket.workDay }, { it.bucket.block }))
     }
 

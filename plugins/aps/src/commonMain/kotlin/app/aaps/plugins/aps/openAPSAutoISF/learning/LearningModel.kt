@@ -124,9 +124,11 @@ data class RiseScores(
     val all: Map<Bucket, Score> = emptyMap(),
     /**
      * Only over the rises for which the model asked for stronger SMBs. This is what opens a part of
-     * the week: being right about weaker SMBs says nothing about stronger ones.
+     * the week for stronger SMBs: being right about weaker SMBs says nothing about stronger ones.
      */
-    val stronger: Map<Bucket, Score> = emptyMap()
+    val stronger: Map<Bucket, Score> = emptyMap(),
+    /** Only over the rises for which the model asked for weaker SMBs. This opens a part for weaker SMBs. */
+    val weaker: Map<Bucket, Score> = emptyMap()
 )
 
 /** Why learning changes dosing now, or why it does not. */
@@ -208,10 +210,15 @@ data class PartRow(
     /** What the samples of this part say on average, newer ones count more. */
     val typical: Double,
     val score: Score,
-    /** [Why.Used] when learning may change dosing in this part. */
+    /**
+     * [Why.Used] when learning may change dosing in this part: stronger SMBs for a part of rises,
+     * less basal for a part of quiet hours.
+     */
     val why: Why,
     /** Samples that are still missing, when [why] is [Why.PartTooSmall] or [Why.TuningChanged]. */
-    val missing: Int = 0
+    val missing: Int = 0,
+    /** Only for a part of rises: true when learning may make SMBs weaker in this part. */
+    val weakerOpen: Boolean = false
 )
 
 /** What learning did in the newest loop run. */
