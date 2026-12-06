@@ -38,6 +38,7 @@ import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
@@ -114,9 +115,14 @@ class LoopPluginTest : TestBaseWithProfile() {
      * lands in kotlinx-coroutines-test's process-wide collector and is reported as
      * `UncaughtExceptionsBeforeTest` against whichever unrelated `runTest` happens to start next, which
      * is what it did to `allowedNextModes returns emptyList if profile is invalid`.
+     *
+     * The whole scope is cancelled, not only the SMB fallback: a loop run also leaves the job that
+     * stores the device status five seconds later, and that job is private to the plugin. It woke up
+     * after the mocks were cleared and failed a test of `LearningEngineTest`.
      */
     @AfterEach fun cancelPendingWork() {
         loopPlugin.smbFallbackJob?.cancel()
+        testScope.cancel()
     }
 
     @Test
