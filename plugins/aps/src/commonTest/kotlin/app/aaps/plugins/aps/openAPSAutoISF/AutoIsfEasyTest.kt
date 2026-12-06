@@ -118,7 +118,7 @@ class AutoIsfEasyTest {
         assertEquals(0.0, AutoIsfEasy.double(DoubleKey.ApsAutoIsfBgBlendWeight, 0, 0))
         assertEquals(0.5, AutoIsfEasy.double(DoubleKey.ApsAutoIsfSmbDeliveryRatioMin, 0, 0))
         assertEquals(0.8, AutoIsfEasy.double(DoubleKey.ApsAutoIsfSmbDeliveryRatioMax, 0, 0))
-        assertEquals(0.5, AutoIsfEasy.double(DoubleKey.ApsAutoIsfSmbDeliveryRatioBgRange, 0, 0))
+        assertEquals(0.3, AutoIsfEasy.double(DoubleKey.ApsAutoIsfSmbDeliveryRatioBgRange, 0, 0))
         assertEquals(2.0, AutoIsfEasy.double(DoubleKey.ApsAutoIsfSmbMaxRangeExtension, 0, 0))
         assertEquals(80, AutoIsfEasy.int(IntKey.ApsAutoIsfIobThPercent))
     }

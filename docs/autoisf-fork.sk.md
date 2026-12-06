@@ -371,8 +371,8 @@ Pevné, žiadny posuvník ich nemení:
 | Blended BG ISF weight | 0,0 | vypnuté |
 | iob_threshold_percent | 80 % | účinkuje len so zapnutým *SMB pri párnom cieli*, ako vždy |
 | smb_delivery_ratio_min | 0,5 | na cieli a pod ním |
-| smb_delivery_ratio_max | 0,8 | od 0,5 mmol/l nad cieľom |
-| smb_delivery_ratio_bg_range | 0,5 mmol/l | |
+| smb_delivery_ratio_max | 0,8 | od 0,3 mmol/l nad cieľom |
+| smb_delivery_ratio_bg_range | 0,3 mmol/l | |
 | smb_max_range_extension | 2 | SMB najviac 2 × 30 min bazálu |
 
 **Prečítaj si pred použitím:**

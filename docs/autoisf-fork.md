@@ -371,8 +371,8 @@ Fixed, no slider changes them:
 | Blended BG ISF weight | 0.0 | off |
 | iob_threshold_percent | 80 % | works only with *SMB on even target* on, as always |
 | smb_delivery_ratio_min | 0.5 | at target and below |
-| smb_delivery_ratio_max | 0.8 | from 0.5 mmol/l above target |
-| smb_delivery_ratio_bg_range | 0.5 mmol/l | |
+| smb_delivery_ratio_max | 0.8 | from 0.3 mmol/l above target |
+| smb_delivery_ratio_bg_range | 0.3 mmol/l | |
 | smb_max_range_extension | 2 | an SMB of up to 2 × 30 min of basal |
 
 **Read this before you use it:**
