@@ -124,10 +124,11 @@ class AutotunePlugin(
                 atProfileProvider = atProfileProvider
             )
         }
-        // Outside an engineering dev build, or without the opt-in option file, Autotune cannot be switched on
+        // Without engineering mode, or without the opt-in option file, Autotune cannot be switched on
         // at all. No showInList needed: a plugin forced off is hidden by PluginBase.showInList, so the
-        // condition is written once rather than here and negated there.
-        .enforce(EnforcedState.Disabled) { !(config.isEngineeringMode() && config.isDev() || config.isEnabled(ExternalOptions.ENABLE_AUTOTUNE)) }
+        // condition is written once rather than here and negated there. AAPS also asks for a dev version
+        // here. Cadence does not, because it also follows AAPS release versions.
+        .enforce(EnforcedState.Disabled) { !(config.isEngineeringMode() || config.isEnabled(ExternalOptions.ENABLE_AUTOTUNE)) }
         .description(ApsStrings.autotune_description),
     ownPreferences = AutotuneStringKey.entries,
     aapsLogger, rh, preferences, notificationManager

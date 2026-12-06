@@ -136,9 +136,10 @@ open class OpenAPSAutoISFPlugin(
         // repeated here - the enforcement below carries it, and a plugin forced off is hidden by
         // PluginBase.showInList.
         .showInList { config.APS || config.AAPSCLIENT }
-        // AutoISF is a development feature, so it cannot be turned on outside an engineering dev build -
-        // not even by an imported settings file. Forced off only; inside such a build it stays selectable.
-        .enforce(EnforcedState.Disabled) { !(config.isEngineeringMode() && config.isDev()) }
+        // AutoISF cannot be turned on without engineering mode - not even by an imported settings file.
+        // Forced off only; with engineering mode it stays selectable. AAPS also asks for a dev version
+        // here. Cadence does not: it is built around AutoISF and also follows AAPS release versions.
+        .enforce(EnforcedState.Disabled) { !config.isEngineeringMode() }
         .description(ApsStrings.description_auto_isf),
     ownPreferences = ApsIntentKey.entries,
     aapsLogger, rh, preferences, notificationManager

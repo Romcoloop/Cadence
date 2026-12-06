@@ -49,14 +49,20 @@ class OpenAPSAutoISFPluginTest : TestBaseWithProfile() {
     }
 
     @Test
-    fun `an engineering dev build leaves the choice to the user`() {
+    fun `engineering mode leaves the choice to the user`() {
         whenever(config.isEngineeringMode()).thenReturn(true)
-        whenever(config.isDev()).thenReturn(true)
         assertThat(openAPSAutoISFPlugin.enforcedState()).isNull()
     }
 
     @Test
-    fun `any other build forces it off`() {
+    fun `engineering mode is enough in a release version`() {
+        whenever(config.isEngineeringMode()).thenReturn(true)
+        whenever(config.isDev()).thenReturn(false)
+        assertThat(openAPSAutoISFPlugin.enforcedState()).isNull()
+    }
+
+    @Test
+    fun `without engineering mode it is forced off`() {
         whenever(config.isEngineeringMode()).thenReturn(false)
         assertThat(openAPSAutoISFPlugin.enforcedState()).isEqualTo(EnforcedState.Disabled)
     }
