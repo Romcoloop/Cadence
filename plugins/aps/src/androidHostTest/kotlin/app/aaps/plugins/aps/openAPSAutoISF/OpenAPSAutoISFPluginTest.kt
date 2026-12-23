@@ -116,7 +116,7 @@ class OpenAPSAutoISFPluginTest : TestBaseWithProfile() {
         whenever(preferences.get(IntKey.ApsAutoIsfEasyPlateau)).thenReturn(4)
 
         // No AutoISF setting is stubbed here: the mock would give 0.0 for each of them.
-        // SMB delivery ratio: 0.5 at target, 0.8 from the BG range (0.3 mmol/l, about 5 mg/dl) above it.
+        // SMB delivery ratio: 0.5 at target, 0.8 from the BG range (0.2 mmol/l, about 4 mg/dl) above it.
         assertThat(openAPSAutoISFPlugin.determine_varSMBratio(90, 90.0, "AAPS")).isEqualTo(0.5)
         assertThat(openAPSAutoISFPlugin.determine_varSMBratio(180, 90.0, "AAPS")).isEqualTo(0.8)
         // higher_ISFrange_weight is 0.8 at plateau +4, and the curve gives 0.7 at this point

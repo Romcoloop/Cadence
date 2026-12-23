@@ -60,7 +60,7 @@ object AutoIsfEasy {
         DoubleKey.ApsAutoIsfSmbDeliveryRatioMax to 0.8,
         // In mmol/l: the plugin takes a value below 10 as mmol/l. A short range gives the full
         // share early, when a meal starts.
-        DoubleKey.ApsAutoIsfSmbDeliveryRatioBgRange to 0.3,
+        DoubleKey.ApsAutoIsfSmbDeliveryRatioBgRange to 0.2,
         DoubleKey.ApsAutoIsfSmbMaxRangeExtension to 2.0
     )
 
