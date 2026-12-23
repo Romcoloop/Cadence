@@ -326,6 +326,15 @@ autosens a pravidlá cieľa sú v sekcii **SMB and sensitivity**. Nič sa neodst
 
 Každý posuvník má deväť polôh, od −4 do +4. Stred (0) je štart.
 
+**Posuvníky na obrazovke AutoISF.** Tie isté dva posuvníky sú aj na obrazovke pluginu (prvá karta
+**Easy tuning**), takže na ich posunutie nemusíš ísť do nastavení. Nadpis karty hovorí, kde stoja:
+*Easy tuning: Rise +2, Plateau 0*, aj keď je karta zbalená. Poloha sa zapíše, keď pustíš prst,
+a loop ju použije pri najbližšom behu. Posuvník ostáva tam, kam si ho dal, kým ním znova nepohneš.
+**Both to 0** ich vráti do stredu. S vypnutým Easy tuningom to karta povie a posuvníky nerobia nič.
+
+**Jedno ťuknutie z hlavnej obrazovky.** V konfigurácii QuickLaunch pridaj na lištu plugin
+**OpenAPS AutoISF** (skupina *APS*). Ťuknutím na neho sa otvorí obrazovka AutoISF s posuvníkmi hore.
+
 **Keď je Easy tuning zapnutý:**
 
 - Loop berie 15 čísel z tabuľky v kóde (`AutoIsfEasy.kt`) podľa dvoch polôh. Sekcie *AutoISF

@@ -10,6 +10,9 @@ import app.aaps.core.interfaces.rx.bus.RxBus
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.ui.compose.ComposablePluginContent
 import app.aaps.core.ui.compose.ToolbarConfig
+import app.aaps.plugins.aps.openAPSAutoISF.EasyTuning
+import app.aaps.plugins.aps.openAPSAutoISF.EasyTuningCard
+import app.aaps.plugins.aps.openAPSAutoISF.EasyTuningViewModel
 import app.aaps.plugins.aps.openAPSAutoISF.basalCheck.BasalCheck
 import app.aaps.plugins.aps.openAPSAutoISF.basalCheck.BasalCheckCard
 import app.aaps.plugins.aps.openAPSAutoISF.basalCheck.BasalCheckViewModel
@@ -35,7 +38,9 @@ class OpenAPSComposeContent(
     /** Only AutoISF has it. Null hides the basal check card. */
     private val basalCheck: BasalCheck? = null,
     /** Only AutoISF has it. Null hides the learning card. */
-    private val learning: Learning? = null
+    private val learning: Learning? = null,
+    /** Only AutoISF has it. Null hides the card with the two sliders of easy tuning. */
+    private val easyTuning: EasyTuning? = null
 ) : ComposablePluginContent {
 
     @Composable
@@ -77,6 +82,12 @@ class OpenAPSComposeContent(
         }
         val learningState = learningViewModel?.uiState?.collectAsStateWithLifecycle()
 
+        val easyViewModel = easyTuning?.let { easy ->
+            remember { EasyTuningViewModel(easyTuning = easy, scope = scope) }
+        }
+        val easyState = easyViewModel?.uiState?.collectAsStateWithLifecycle()
+
+        val hasEasyCard = easyViewModel != null && easyState != null
         val hasMealCard = mealViewModel != null && mealState != null
         val hasLogCard = logViewModel != null && logState != null
         val hasBasalCard = basalViewModel != null && basalState != null
@@ -85,9 +96,18 @@ class OpenAPSComposeContent(
         OpenAPSScreen(
             state = state.value,
             onRefresh = viewModel::onRefresh,
-            header = if (hasMealCard || hasLogCard || hasBasalCard || hasLearningCard) {
+            header = if (hasEasyCard || hasMealCard || hasLogCard || hasBasalCard || hasLearningCard) {
                 {
-                    // The meal dose card is first: its button is used at every meal.
+                    // The sliders are first: they are moved before a meal and after a walk, and the
+                    // QuickLaunch tile of the main screen opens this screen for them.
+                    if (easyViewModel != null && easyState != null) {
+                        EasyTuningCard(
+                            state = easyState.value,
+                            onStep = easyViewModel::onStep,
+                            onReset = easyViewModel::onReset
+                        )
+                    }
+                    // The meal dose card is next: its button is used at every meal.
                     if (mealViewModel != null && mealState != null) {
                         MealDoseCard(
                             state = mealState.value,

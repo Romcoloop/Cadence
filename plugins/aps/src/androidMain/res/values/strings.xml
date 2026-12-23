@@ -232,6 +232,19 @@
     <string name="autoisf_meal_changed_meanwhile">The dose was changed in the settings meanwhile. Nothing was saved.</string>
     <string name="autoisf_meal_undo" comment="Button that puts the dose before the last change back. %1$s=dose with unit. Example: Back to 2.00 U">Back to %1$s</string>
 
+    <!--    autoISF easy tuning card -->
+    <string name="autoisf_easy_title_steps" comment="Title of the card with the two sliders. %1$s=step of the slider Rise, %2$s=step of the slider Plateau. Example: Easy tuning: Rise +2, Plateau 0">Easy tuning: Rise %1$s, Plateau %2$s</string>
+    <string name="autoisf_easy_title_off">Easy tuning (off)</string>
+    <string name="autoisf_easy_off_info">Easy tuning is off, so the sliders do nothing. Switch it on at the top of the AutoISF settings.</string>
+    <string name="autoisf_easy_rise">Rise</string>
+    <string name="autoisf_easy_rise_info">How hard to act while glucose climbs.</string>
+    <string name="autoisf_easy_plateau">Plateau</string>
+    <string name="autoisf_easy_plateau_info">How hard to act while glucose stays high.</string>
+    <string name="autoisf_easy_milder">Milder</string>
+    <string name="autoisf_easy_harder">Harder</string>
+    <string name="autoisf_easy_info">The loop uses a new step at its next run. A slider stays where you put it until you move it again. With Easy tuning switched off, the values of the full settings apply.</string>
+    <string name="autoisf_easy_reset">Both to 0</string>
+
     <!--    autoISF basal check -->
     <string name="autoisf_basal_check">Basal check</string>
     <string name="autoisf_basal_check_summary">A card that looks for hours with basal alone and shows whether the basal of the profile fits</string>

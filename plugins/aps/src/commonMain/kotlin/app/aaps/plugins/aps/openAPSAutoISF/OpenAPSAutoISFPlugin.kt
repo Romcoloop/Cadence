@@ -126,7 +126,8 @@ open class OpenAPSAutoISFPlugin(
                 logAnalysis = autoIsfLogAnalysis.takeIf { it.available },
                 mealDose = mealDose.takeIf { it.available },
                 basalCheck = basalCheck.takeIf { it.available },
-                learning = learning.takeIf { it.available }
+                learning = learning.takeIf { it.available },
+                easyTuning = EasyTuning(preferences).takeIf { config.APS }
             )
         }
         .icon(IcPluginOpenAPS)

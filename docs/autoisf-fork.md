@@ -325,6 +325,16 @@ the target rules are in the section **SMB and sensitivity**. Nothing was removed
 
 Each slider has nine steps, from −4 to +4. The middle (0) is the start.
 
+**The sliders on the AutoISF screen.** The same two sliders are also on the screen of the plugin
+(the first card, **Easy tuning**), so you do not have to go into the settings to move them. The
+title of the card says where they stand: *Easy tuning: Rise +2, Plateau 0*, also when the card is
+closed. The step is written when you lift your finger, and the loop uses it at its next run. A slider
+stays where you put it until you move it again. **Both to 0** puts them back in the middle. With easy
+tuning off, the card says so and the sliders do nothing.
+
+**One tap from the main screen.** In the QuickLaunch configuration add the plugin **OpenAPS AutoISF**
+(group *APS*) to the toolbar. A tap on it opens the AutoISF screen with the sliders at the top.
+
 **While easy tuning is on:**
 
 - The loop takes the 15 numbers from a table in the code (`AutoIsfEasy.kt`) and the two steps. The
