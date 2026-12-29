@@ -3,6 +3,9 @@
 Cadence, zostavenie AndroidAPS (github.com/Romcoloop/Cadence), mení plugin **OpenAPS AutoISF** na štyroch
 miestach. Všetko ostatné je upstream AndroidAPS.
 
+**Nová inštalácia?** Auto ISF nebeží, kým nespravíš tri kroky z časti
+[Prvé spustenie](#prvé-spustenie).
+
 | Čo | Kde v appke | Vypnuté znamená |
 |---|---|---|
 | 1. Blended BG pre bg_ISF | AutoISF settings → Blended BG ISF weight | váha 0,0 = ako upstream |
@@ -25,6 +28,36 @@ spustí unit testy modulu APS).
 sú prevzaté z **OpenAPS AIMI** od MTR93600 (https://github.com/MTR93600/OpenApsAIMI,
 `DetermineBasalAIMI2.kt`), s prahmi z AIMI. Nápad blended BG (kapitola 1) je z **Boostu**. Všetko,
 vrátane tohto forku, je pod licenciou AGPL-3.0.
+
+## Prvé spustenie
+
+Po inštalácii Auto ISF **nebeží** a appka to nikde nenapíše. Najprv treba tri kroky v telefóne. Kým
+nie je hotový krok 1, Auto ISF nie je ani v zozname algoritmov: loop beží na inom (predvolený je
+OpenAPS SMB) a z tohto manuálu nefunguje nič.
+
+**Auto ISF je tvoja vlastná voľba a tvoje vlastné riziko.** Appka ho sama opisuje ako „experimental
+algorithm for advanced users“ a AAPS ho drží za *engineering mode*. Dokumentácia AAPS upozorňuje, že
+engineering mode môže loop úplne rozbiť
+([Development branch](https://wiki.aaps.app/en/latest/AdvancedOptions/DevBranch.html)). Cadence túto
+zábranu necháva a tento krok za teba nespraví. Engineering mode otvára aj ďalšie veci, ktoré má AAPS
+pre vývojárov, napríklad Autotune a pár skrytých nastavení. Ak ich nepoznáš, nechaj ich tak.
+
+1. **Engineering mode.** Do priečinka `extra` v priečinku AAPS v telefóne daj súbor s názvom
+   `engineering_mode`. Rozhoduje len názov: súbor môže byť prázdny a názov nesmie končiť na `.txt`
+   ani na nič iné. Najľahšie je skopírovať tam hocijaký malý súbor a premenovať ho. Potom appku
+   zavri cez **Exit** v bočnom menu a spusti ju znova: do priečinka sa pozrie len raz, po štarte.
+
+   Ak priečinok `extra` nevidíš: **Maintenance → AAPS directory** ukáže zvolený priečinok a ťuknutím
+   ho vyberieš. Priečinok `extra` v ňom potom vytvor sám.
+2. **Vyber Auto ISF.** Bočné menu → **Configuration** → **APS** → **Auto ISF**. Ak v zozname nie je,
+   krok 1 sa nepodaril: skontroluj názov súboru a priečinok, potom daj **Exit** a spusti appku znova.
+3. **Vypni Simple mode.** **Settings** (ozubené koliesko) → **General** → **Simple mode**. Po novej
+   inštalácii je zapnutý a koliesko je vtedy preškrtnuté. V Simple mode sú nastavenia Cadence skryté
+   a platia predvolené hodnoty: nič sa nedá zapnúť.
+
+Po týchto krokoch beží Auto ISF s predvolenými hodnotami. Jeho váhy ostávajú vypnuté, kým si
+nezapneš **Enable AutoISF** v sekcii *AutoISF settings*. Cadence v dávkovaní nemení nič, kým si
+niektorú jeho časť nezapneš.
 
 ## 1. Blended BG
 
