@@ -1,7 +1,7 @@
 # AutoISF fork: blended BG, the tuning card and easy tuning
 
 Cadence, a build of AndroidAPS (github.com/Romcoloop/Cadence), changes the **OpenAPS AutoISF** plugin in
-six places. Everything else is upstream AndroidAPS.
+five places. Everything else is upstream AndroidAPS.
 
 **New install?** Auto ISF does not run until you take the three steps in
 [First start](#first-start).
@@ -13,7 +13,6 @@ six places. Everything else is upstream AndroidAPS.
 | 3. Steps and activity | AutoISF settings → Steps and activity | all switches off = as upstream |
 | 4. SMB always with any sensor | AutoISF settings → SMB always with any sensor | switch off = as upstream |
 | 5. Easy tuning: two sliders instead of the 15 numbers | AutoISF plugin settings → Easy tuning | switch off = the full settings are used |
-| 6. Meal dose: the "Eating" button with a dose for each main meal (new, branch `meal-dose`) | AutoISF settings → Meal dose, and a card on the AutoISF plugin screen | switch off = as upstream |
 
 All of it is in the branch `main`. **Install builds from `main`.**
 Build: GitHub Actions workflow "AutoISF APK" (phone and wear APK; `runTests = true` runs the APS unit
@@ -21,7 +20,10 @@ tests first).
 
 > **Before you install a new APK:** Maintenance → Export settings.
 > Nothing here changes a setting or the profile on its own. Every value is set by you: in the
-> settings, or with the "Apply" button of the analysis card after a confirmation dialog.
+> settings, or with the "Apply" button of the analysis card after a confirmation dialog. There is
+> one exception, and it changes no dosing by itself: for a phone that used the step rules before,
+> the app stores which form of the step settings is in use, and it turns **Activity protection** on
+> for the day you pick the short form (chapter 6).
 > This is insulin dosing. Change one value at a time, in small steps, and talk to your diabetes team.
 
 **Credits.** The AutoISF algorithm is ga-zelle's, as in upstream AAPS. The step rules of chapter 6
@@ -199,12 +201,9 @@ maxSMBBasalMinutes 30, UAM 30, target 6.2 mmol/l, ISF 2.27 mmol/l/U, CR 12 g/U.
 
 1. Night metrics in the analysis: lowest BG, the course 23:00 → 03:00 → morning, and a clear line
    between "the basal in the profile is wrong" and "an AutoISF value should change".
-2. Meal dose (chapter 9): after its suggestions have proven right for some weeks, an own switch
-   that lets the app apply them by itself, with hard limits in code.
-3. Meal dose: the "Eating" button on the main screen and on the watch.
-4. Optional "Explain with Claude": the app sends only the summary and the suggestion, never raw logs,
+2. Optional "Explain with Claude": the app sends only the summary and the suggestion, never raw logs,
    and the model never decides a dose.
-5. Later ideas: steps and heart rate from the watch as an activity signal (log first, act later),
+3. Later ideas: steps and heart rate from the watch as an activity signal (log first, act later),
    a manual stress / sick-day mode with its own 15 values.
 
 ## 5. For developers
@@ -216,6 +215,10 @@ maxSMBBasalMinutes 30, UAM 30, target 6.2 mmol/l, ISF 2.27 mmol/l/U, CR 12 g/U.
 - The basal check and the learning of earlier builds were removed, with their keys
   (`autoISF_basal_check_enabled`, `autoISF_learning_*`). What they stored stays in the preferences of
   the phone too, and is not read or exported.
+- The meal dose of earlier builds (the "Eating" button) was removed as well, with its keys
+  (`autoISF_meal_dose_*`) and with the Automation action "Work day for the meal dose". What it
+  stored stays in the preferences of the phone and is not read or exported, and a dose that was
+  waiting is not given. An automation rule that had that action still loads, without the action.
 - `logAnalysis/AutoIsfLogParser.kt` – one run per `Result: RT(...)` line, settings from the
   `OapsProfileAutoIsf(...)` line. `AutoIsfLogAnalyzer.kt` – statistics, events and the rule table of
   2.3. `AutoIsfRecentAnalyzer.kt` – the numbers of the last hours. `AutoIsfLogAnalysis.kt` – the analysis and
@@ -479,244 +482,3 @@ Fixed, no slider changes them:
 For developers: `AutoIsfEasy.kt` (the table), `AutoIsfValues.kt` (the one place that reads the 15
 numbers: table or settings), keys `autoISF_easy_mode`, `autoISF_easy_rise`, `autoISF_easy_plateau`,
 the rule `AutoIsfVisibility.FULL_SETTINGS` in `core/keys` that hides the full settings.
-
-## 9. Meal dose
-
-A dose of insulin for each main meal, given at the start of the meal with one button, and a
-suggestion for that dose from your meals so far. It is off by default, and off means nothing of this
-chapter is active.
-
-> **Status:** new, in the branch `meal-dose`; work days and days off (9.3) in the branch
-> `meal-dose-days`. It was not yet tested on a phone with a pump.
-
-**Where:** settings of the OpenAPS AutoISF plugin → **Meal dose**: the switch, and one dose each for a
-usual breakfast, lunch and dinner (0 to 10 U, 0 = no dose). With the switch on, the AutoISF plugin
-screen shows the card **Meal dose**: the choice of the meal and the button **Eating**. Tap the title
-of the card to see how it works and the dose of each meal with its suggestion. While that part is
-closed, the card says when a new dose is suggested. AAPS Simple mode hides the settings, and in Simple mode the meal
-dose is off.
-
-**A short way to the card:** the QuickLaunch buttons on the main screen can open a plugin screen.
-Open **Configure QuickLaunch** (the search of the app finds it), scroll down to the plugins and tap
-**+** next to **Auto ISF**. It is saved at once. The new button opens the AutoISF screen, and the
-card **Meal dose** is at its top. An Eating button of its own on the main screen is planned, see
-chapter 4.
-
-### 9.1 The Eating button
-
-1. Pick the meal and the size. The card marks the meal the clock points to (breakfast before 10:30,
-   lunch before 15:30, then dinner). The size is **Less** (dose × 0.7), **Usual** or **More**
-   (dose × 1.3). With work days and days off kept apart, the card also shows the kind of day, see 9.3.
-2. Tap **Eating**. A dialog shows the dose and what will happen. Nothing is given before you confirm.
-3. After you confirm, one of two things happens:
-    - Glucose is at or above target and does not fall: the dose goes to the pump at once, as a
-      normal bolus.
-    - Else the dose **waits**. It is checked after every loop run and given as soon as glucose
-      allows it, for 60 minutes at most. After that it is dropped. The card shows the waiting dose
-      and the button **Cancel the dose**.
-
-| The dose waits when | Detail |
-|---|---|
-| there is no fresh glucose reading | the newest one is older than 10 minutes, or there is no profile |
-| glucose is below target | the temp target if one runs, else the target of the profile |
-| glucose is falling | the last 5 minute change is below −0.1 mmol/l (−2 mg/dl) |
-| you moved a short time ago | the step rules of chapter 6 slowed the loop down in the last 10 minutes |
-| the pump is busy | a bolus is in the queue, or an SMB is being given |
-| the loop may not bolus | only for a dose that waited: the loop is not closed, or SMBs are not allowed |
-
-Rules to know:
-
-- **While a dose waits, the loop gives no SMB.** The AutoISF output shows the line
-  `meal dose waits for glucose: no SMB`. Temp basals go on. An SMB would be worked out without the
-  dose that is about to come.
-- A dose that waited is given by the app without a second question. For that the loop must be closed
-  and SMBs allowed, as for an SMB. A dose you confirm this moment is a bolus by hand and needs no
-  closed loop.
-- A dose is never given twice: it is taken out of the store before it goes to the pump. If AAPS or
-  the pump refuses it, it is **not** tried again. The card tells you. A dose you confirmed this
-  moment and AAPS refused at once (pump disconnected, for example) can be tapped again.
-- The check that gives a waiting dose runs after a loop run. Opening the card never starts a bolus.
-- Limits: 10 U in code, the max bolus of AAPS, and the limits of the pump.
-- A new meal can be started 90 minutes after the last one, not earlier.
-- The bolus is in the treatments with a note like `Meal dose: Lunch (Usual)`. No carbs are entered.
-- With dose 0 the meal is only noted. Noted meals are used for the first suggestion, see 9.2.
-- "Cancel the dose" also drops the meal: it is taken as not eaten.
-
-### 9.2 The suggestion
-
-Each meal is kept with what happened in the **4 hours** after the button. From that the app works
-out how much insulin the meal **needed**, which is the insulin that would have brought glucose back
-to where it started:
-
-```
-need = insulin given in the 4 hours (all boluses, plus basal above the profile, minus basal held back)
-     + IOB at the start - IOB at the end
-     + (glucose at the end - glucose at the start) / ISF of the profile
-```
-
-A meal is **used** for the dose when all of this holds: the size was Usual; glucose did not go below
-3.9 mmol/l (70 mg/dl); the step rules did not slow the loop down; no other meal was started in the
-4 hours; the glucose readings have no gap longer than 30 minutes; the need is between 0 and 50 U.
-
-| Case | Suggestion |
-|---|---|
-| Glucose went below 3.9 mmol/l after one of the last 3 meals with the dose of now, and the dose was given | 20 % less, at once |
-| Fewer than 5 usable meals | none; the card shows "3 of 5 usual meals for a suggestion" |
-| 5 or more usable meals (the newest 7 count) | the aim is a share of the middle need (median), but never more than the smallest need of these meals. The share is 60 % at first; the rise of glucose then moves it between 50 and 80 %, see "The rise moves the share" |
-| – the dose is below the aim | up by at most 10 % in one step, and only after 3 usable meals with the dose of now |
-| – the dose is above the aim | down by at most 20 % in one step |
-| – no dose is set | a first dose: half of the aim |
-
-Doses are whole steps of 0.05 U. A suggestion is only shown, with the reason. **Apply** asks once
-more and writes the dose to the settings. **Back to …** puts back the dose before the last Apply.
-The meals are kept on the phone only (the newest 60) and are not written into a settings export.
-
-**The first meals.** Leave the dose at 0 and tap **Eating** at every main meal. The button then only
-notes the meal, and you give your bolus the way you always do. That bolus counts: the need takes
-all insulin of the 4 hours, your own boluses and the SMBs too. A bolus given shortly before the tap
-counts as well, through the IOB at the start. After the 4 hours the row of the meal shows a line
-like `Last: 25.11., peak 9.8 mmol/l, lowest 5.1 mmol/l, needed 6.40 U`. If the meal is usable, the
-count goes up, for example to "1 of 5 usual meals for a suggestion". A meal left out for movement,
-a next meal or missing data shows the reason in that line. A meal that was Less or More, or one
-with glucose below 3.9 mmol/l, shows the normal line and is just not counted.
-
-The first suggestion is not the first meal. It comes after 5 usable meals of the same meal (with
-9.3 also of the same kind of day), so the sixth meal is the first one that can start with a dose
-from the card.
-
-**An example** with made-up numbers. Five usual dinners needed 5.5, 6.0, 6.5, 7.0 and 8.0 U.
-
-| Step | Result |
-|---|---|
-| Middle need (median) | 6.5 U |
-| Aim: 60 % of it, and not more than the smallest need (5.5 U) | 3.9 U |
-| First suggestion with no dose set: half of the aim | 1.95 U |
-| Next suggestions, each after 3 usable meals with the dose of now | 2.15 U, 2.35 U, 2.60 U … up to 3.9 U |
-
-From 1.95 U to 3.9 U there are 8 steps, so at least 24 usable dinners. The aim is worked out again
-after every meal, so it moves with your new meals.
-
-**The suggestion and the dose are two numbers.** The suggestion is what the card offers now. It
-changes with new meals, and at times there is none: when the dose is at the aim, or, for a step up,
-while there are fewer than 3 usable meals with the dose of now. The dose is the number in the
-settings, the one the button gives. It never changes on its own, only with **Apply** or when you set
-a new one. You can set the dose yourself at any time. The suggestions then start from your number.
-
-**The typical rise.** Under the last meal the row shows a line like
-`Typical rise: 3.2 mmol/l, peak after 75 minutes (usual meals: 5)`. The rise is from the glucose at
-the button to the highest glucose of the 4 hours. The line gives the middle value of the same meals
-the dose is learned from (usable, the newest 7), and the middle time to that highest glucose. Meals
-stored by a build before this one have no time, so the line can come without it at first.
-
-**The rise moves the share.** How glucose goes up tells more than the need alone: a fast and early
-rise means fast carbs or insulin that came late, a slow and late one means fat and protein, and a
-higher rise with the same meal and dose means less sensitivity. One curve cannot tell these apart,
-so the rule looks at the middle of at least 3 usable meals **with the dose of now**. What a single
-day does differently is the work of AutoISF during the meal.
-
-| The meals with the dose of now show | The share the dose is led to |
-|---|---|
-| A rise above 3.0 mmol/l (54 mg/dl), glucose highest within 2 hours, and none of the newest meals with this dose below 4.4 mmol/l (80 mg/dl) | 10 points more than the dose is now: at least 70 %, at most 80 % |
-| A rise below 1.0 mmol/l (18 mg/dl) | 10 points less than the dose is now, not below 50 %. A dose at or below 50 % stays; it does not go up |
-| Glucose highest later than 2.5 hours | a slow meal: the dose does not go up. Above 80 % it comes down to 80 % |
-| Anything else, fewer than 3 such meals, or no time of the highest glucose | below 60 %: up towards 60 %. From 60 to 80 %: the dose stays. Above 80 %: down to 80 % |
-
-The rest holds as before: one step up is at most 10 % of the dose, one step down at most 20 %, the
-dose is never above the smallest need, and a low comes before everything. The card gives the reason
-with the numbers, for example "glucose went up by about 4.1 mmol/l, was highest after 55 minutes and
-stayed above 4.4 mmol/l". A dose between 60 and 80 % of the need is not pulled back to 60 %, so a
-share the rise has earned is not lost with the next meal. The first dose (no dose set) does not look
-at the rise. In the example above the aim would move on from 3.9 U to 4.55 U (70 %) and 5.2 U (80 %)
-if glucose kept going up far and early with those doses.
-
-**Read this before you use it:**
-
-- The numbers (60 %, 10 %, 20 %, the 4 hours, the sizes 0.7 and 1.3, and the limits of the rise
-  rule) are a careful first guess.
-  Nobody has tested them as a dosing for you.
-- The app does not know what you eat. It learns your **usual** meal. For a small meal take "Less",
-  or do not use the button. If you tap Eating and then do not eat, you have a bolus without food.
-- The need is worked out with the basal and the ISF of your profile. If they are wrong, the need is
-  wrong too.
-- A careful start: leave the dose at 0 for the first meals, see "The first meals" above.
-
-For developers: package `openAPSAutoISF/mealDose`. `MealDoseRules.kt` (when a dose may be given, the
-need, the suggestion), `MealDoseEngine.kt` (the flow, behind the interface `MealDosePorts`),
-`MealDose.kt` (the app side), `MealDoseCodec.kt` (the store as text). Keys:
-`autoISF_meal_dose_enabled`, `autoISF_meal_dose_breakfast`, `autoISF_meal_dose_lunch`,
-`autoISF_meal_dose_dinner`; stores, not exported: `autoISF_meal_dose_meals`,
-`autoISF_meal_dose_waiting`, `autoISF_meal_dose_undo`. The loop is touched in two places of
-`OpenAPSAutoISFPlugin.invoke`: `mealDose.holdsSmb` and `mealDose.afterRun`. Tests:
-`MealDoseRulesTest`, `MealDoseCodecTest`, `MealDoseEngineTest` in `commonTest`. The typical rise is
-`MealDoseRules.typicalRise` and `MealRise`; the share rule is in `MealDoseRules.learn` (`RiseSignal`,
-the constants `SHARE_*`, `RISE_*`, `EARLY_PEAK_MINUTES`, `LATE_PEAK_MINUTES`). A stored result can
-have one more field at the end, the minutes to the highest glucose; a build before it reads the meal
-without that field.
-
-### 9.3 Work days and days off
-
-A lunch at work and a lunch at home are often not the same meal. With the switch **Work days and days
-off** (settings → Meal dose) lunch and dinner get a second dose for days off, and each kind of day is
-learned from its own meals. It is off by default.
-
-**Which day is it?** A day is a work day from the moment the Automation action **Work day for the
-meal dose** runs, until midnight. Every other day is a day off. So the app needs one Automation rule
-from you:
-
-1. Open **Automation** and tap **+** (Add rule).
-2. **Task name:** any name, for example "Work". Leave **User action** off and **Enabled** on. A rule
-   with User action on runs only when you start it by hand.
-3. **Add trigger** → **Sensors & connectivity** → **Location**. Give the place a name, set it with
-   **Current Location** (when you are there now) or **Pick from map**, and set the distance in
-   metres. It starts at 200 m.
-4. Pick the mode **When you are inside the area**. It also works when the arrival was missed. The
-   rule then runs again while you are there, every 5 minutes at most. That does no harm: the action
-   only notes the time. "When you enter the area named" runs once when you arrive, and the day is
-   lost when the phone does not see that moment.
-5. **Add action** → **Loop & insulin** → **Work day for the meal dose**. It has no settings.
-6. Save with the disk icon at the top.
-
-The Wi-Fi of the office (trigger **WiFi SSID**) or a Bluetooth device (trigger **Connection to
-Bluetooth device**) work as a trigger too. The Wi-Fi trigger does not use the location: it looks at
-the name of the network the phone is connected to.
-
-**Where the location comes from.** On the Automation screen tap the gear at the top right →
-**Location service**. The same setting is in the list of all preferences, under Automation.
-
-| Location service | What it does | Good for |
-|---|---|---|
-| Use passive location (the start value) | AAPS gets a location only when another app asks for one | not for this rule |
-| Use network location | Wi-Fi and mobile cells. Works inside a building. Tens of metres with Wi-Fi around, hundreds of metres with cells only | work inside a building |
-| Use GPS location | A few metres outdoors. Inside a building there is often no signal, and then the last place found stays. Needs more battery | work outdoors |
-
-With network or GPS, AAPS asks for a location every 5 minutes. The rule does not look at how exact
-a location is, only at the distance to your place. If the rule does not run at work, make the
-distance larger or try the other source. AAPS also needs the location permission "all the time".
-
-What to know:
-
-- **Breakfast is not split.** It has one dose on every day. Breakfast at home comes before the phone
-  can know that you go to work.
-- **On the card,** for lunch and dinner, **Work day** or **Day off** is marked as the phone found
-  out. You can tap the other one before you confirm, for example when the phone had no location
-  today. The confirmation names the day. Your pick holds for this one meal.
-- **The doses:** "Dose for a usual lunch" and "Dose for a usual dinner" are then the doses for work
-  days. The two new settings are the doses for days off. They start at 0, so on a day off the meal is
-  only noted until you set a dose or apply a first suggestion.
-- **Learning:** each kind of day uses only its own meals. Meals from before the switch are not used
-  for either kind. They count again when you switch it off. Days off are few, so their first
-  suggestion needs some weeks.
-- **When the phone is wrong:** with no location on a work day the card shows "Day off" and would take
-  that dose. Look at the day in the confirmation.
-- **When no rule runs:** Automation runs none of your rules while the loop is suspended or switched
-  off, or the pump is disconnected. An arrival in that time is lost with "When you enter the area
-  named". "When you are inside the area" runs as soon as rules run again.
-- **Check it:** after the rule ran, the Automation screen shows it in its log, and the card marks
-  **Work day** for lunch and dinner until midnight, also in the evening at home.
-- **Passing your work on a day off:** the rule runs then too, if the phone is inside the area at
-  that moment. Tap **Day off** on the card before you confirm.
-
-For developers: `MealDoseRules.day`, `MealDay`, `DoseSlot`. Keys: `autoISF_meal_dose_days`,
-`autoISF_meal_dose_lunch_off`, `autoISF_meal_dose_dinner_off`, and `autoISF_meal_dose_work_day_at`
-(the time of the action, not exported). The action is `ActionMealDoseWorkDay` in `plugins/automation`.
-The stored meals are version 2 now; version 1 from a build before this is still read.

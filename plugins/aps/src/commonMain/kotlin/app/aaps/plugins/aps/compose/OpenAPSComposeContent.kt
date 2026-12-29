@@ -16,9 +16,6 @@ import app.aaps.plugins.aps.openAPSAutoISF.EasyTuningViewModel
 import app.aaps.plugins.aps.openAPSAutoISF.logAnalysis.AutoIsfLogAnalysis
 import app.aaps.plugins.aps.openAPSAutoISF.logAnalysis.AutoIsfLogAnalysisCard
 import app.aaps.plugins.aps.openAPSAutoISF.logAnalysis.AutoIsfLogAnalysisViewModel
-import app.aaps.plugins.aps.openAPSAutoISF.mealDose.MealDose
-import app.aaps.plugins.aps.openAPSAutoISF.mealDose.MealDoseCard
-import app.aaps.plugins.aps.openAPSAutoISF.mealDose.MealDoseViewModel
 
 class OpenAPSComposeContent(
     private val apsPlugin: APS,
@@ -27,8 +24,6 @@ class OpenAPSComposeContent(
     private val dateUtil: DateUtil,
     /** Only AutoISF has it. Null hides the log analysis card. */
     private val logAnalysis: AutoIsfLogAnalysis? = null,
-    /** Only AutoISF has it. Null hides the meal dose card. */
-    private val mealDose: MealDose? = null,
     /** Only AutoISF has it. Null hides the card with the two sliders of easy tuning. */
     private val easyTuning: EasyTuning? = null
 ) : ComposablePluginContent {
@@ -57,24 +52,18 @@ class OpenAPSComposeContent(
         }
         val logState = logViewModel?.uiState?.collectAsStateWithLifecycle()
 
-        val mealViewModel = mealDose?.let { dose ->
-            remember { MealDoseViewModel(mealDose = dose, rxBus = rxBus, rh = rh, scope = scope) }
-        }
-        val mealState = mealViewModel?.uiState?.collectAsStateWithLifecycle()
-
         val easyViewModel = easyTuning?.let { easy ->
             remember { EasyTuningViewModel(easyTuning = easy, scope = scope) }
         }
         val easyState = easyViewModel?.uiState?.collectAsStateWithLifecycle()
 
         val hasEasyCard = easyViewModel != null && easyState != null
-        val hasMealCard = mealViewModel != null && mealState != null
         val hasLogCard = logViewModel != null && logState != null
 
         OpenAPSScreen(
             state = state.value,
             onRefresh = viewModel::onRefresh,
-            header = if (hasEasyCard || hasMealCard || hasLogCard) {
+            header = if (hasEasyCard || hasLogCard) {
                 {
                     // The sliders are first: they are moved before a meal and after a walk, and the
                     // QuickLaunch tile of the main screen opens this screen for them.
@@ -83,21 +72,6 @@ class OpenAPSComposeContent(
                             state = easyState.value,
                             onStep = easyViewModel::onStep,
                             onReset = easyViewModel::onReset
-                        )
-                    }
-                    // The meal dose card is next: its button is used at every meal.
-                    if (mealViewModel != null && mealState != null) {
-                        MealDoseCard(
-                            state = mealState.value,
-                            onType = mealViewModel::onType,
-                            onSize = mealViewModel::onSize,
-                            onDay = mealViewModel::onDay,
-                            onEating = mealViewModel::onEatingClick,
-                            onCancelWaiting = mealViewModel::onCancelWaiting,
-                            onApplyClick = mealViewModel::onApplyClick,
-                            onUndoClick = mealViewModel::onUndoClick,
-                            onConfirm = mealViewModel::onConfirm,
-                            onDismiss = mealViewModel::onDismiss
                         )
                     }
                     if (logViewModel != null && logState != null) {

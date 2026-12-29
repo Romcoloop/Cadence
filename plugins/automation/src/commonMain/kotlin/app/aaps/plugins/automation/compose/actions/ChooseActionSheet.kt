@@ -31,7 +31,6 @@ import app.aaps.plugins.automation.actions.ActionAlarm
 import app.aaps.plugins.automation.actions.ActionCarePortalEvent
 import app.aaps.plugins.automation.actions.ActionDisableScene
 import app.aaps.plugins.automation.actions.ActionEnableScene
-import app.aaps.plugins.automation.actions.ActionMealDoseWorkDay
 import app.aaps.plugins.automation.actions.ActionNotification
 import app.aaps.plugins.automation.actions.ActionProfileSwitch
 import app.aaps.plugins.automation.actions.ActionProfileSwitchPercent
@@ -67,7 +66,6 @@ private fun actionCategoryOf(cls: KClass<*>): ActionCategory = when (cls) {
     ActionSMBChange::class,
     ActionSmoothingChange::class,
     ActionStopProcessing::class,
-    ActionMealDoseWorkDay::class,
     ActionRunAutotune::class -> ActionCategory.Loop
 
     ActionRunScene::class,

@@ -66,7 +66,7 @@ class ActionFactory(
     /** A new, empty instance of every action type, for the "choose an action" list. */
     fun allActions(): List<Action> = listOf(
         actionAlarm(), actionCarePortalEvent(), actionDisableScene(), actionEnableScene(),
-        actionMealDoseWorkDay(), actionNotification(), actionProfileSwitch(), actionProfileSwitchPercent(), actionRunAutotune(),
+        actionNotification(), actionProfileSwitch(), actionProfileSwitchPercent(), actionRunAutotune(),
         actionRunScene(), actionSendSMS(), actionSettingsExport(), actionSMBChange(), actionSmoothingChange(),
         actionStartTempTarget(), actionStopProcessing(), actionStopTempTarget()
     )
@@ -77,7 +77,6 @@ class ActionFactory(
     fun actionDisableScene() = ActionDisableScene(aapsLogger, rh, pumpEnactResultProvider, sceneApi, sceneIconResolver)
     fun actionDummy() = ActionDummy(aapsLogger, rh, pumpEnactResultProvider)
     fun actionEnableScene() = ActionEnableScene(aapsLogger, rh, pumpEnactResultProvider, sceneApi, sceneIconResolver)
-    fun actionMealDoseWorkDay() = ActionMealDoseWorkDay(aapsLogger, rh, pumpEnactResultProvider, dateUtil, preferences)
     fun actionNotification() = ActionNotification(aapsLogger, rh, pumpEnactResultProvider, rxBus, notificationManager, persistenceLayer, dateUtil)
     fun actionProfileSwitch() = ActionProfileSwitch(aapsLogger, rh, pumpEnactResultProvider, profileRepository, profileFunction, dateUtil)
     fun actionProfileSwitchPercent() = ActionProfileSwitchPercent(aapsLogger, rh, pumpEnactResultProvider, profileFunction, triggerDeps)
@@ -108,7 +107,6 @@ class ActionFactory(
             ActionDisableScene::class.simpleName         -> actionDisableScene()
             ActionDummy::class.simpleName                -> actionDummy()
             ActionEnableScene::class.simpleName          -> actionEnableScene()
-            ActionMealDoseWorkDay::class.simpleName      -> actionMealDoseWorkDay()
             ActionSMBChange::class.simpleName            -> actionSMBChange()
             ActionSmoothingChange::class.simpleName      -> actionSmoothingChange()
             ActionNotification::class.simpleName         -> actionNotification()
