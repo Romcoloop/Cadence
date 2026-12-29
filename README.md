@@ -5,6 +5,13 @@ bg_ISF, an **AutoISF log analysis** card that suggests settings from the phone's
 tuning** (two sliders instead of the 15 AutoISF numbers, off by default). Nothing changes a value on
 its own.
 
+**First start.** Auto ISF is your own choice and your own risk. AAPS keeps it behind *engineering
+mode*, and Cadence keeps that barrier. After the install Auto ISF is not in the list of algorithms,
+the loop runs on another one, and nothing on the screen says so. Three steps on the phone come first:
+a file with the name `engineering_mode` in the folder `extra` of the AAPS directory, Auto ISF chosen
+in the Configuration, and Simple mode off. The manual has them at its start:
+[First start](docs/autoisf-fork.md#first-start) · [Prvé spustenie](docs/autoisf-fork.sk.md#prvé-spustenie).
+
 * **Manual:** [docs/autoisf-fork.md](https://github.com/Romcoloop/Cadence/blob/main/docs/autoisf-fork.md)
   (English) · [docs/autoisf-fork.sk.md](https://github.com/Romcoloop/Cadence/blob/main/docs/autoisf-fork.sk.md) (slovensky)
 * **New, in the branch `meal-dose`, not yet tested on a phone:** the **meal dose**, an "Eating" button

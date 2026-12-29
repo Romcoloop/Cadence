@@ -3,6 +3,9 @@
 Cadence, a build of AndroidAPS (github.com/Romcoloop/Cadence), changes the **OpenAPS AutoISF** plugin in
 eight places. Everything else is upstream AndroidAPS.
 
+**New install?** Auto ISF does not run until you take the three steps in
+[First start](#first-start).
+
 | What | Where in the app | Off means |
 |---|---|---|
 | 1. Blended BG for bg_ISF | AutoISF settings → Blended BG ISF weight | weight 0.0 = as upstream |
@@ -29,6 +32,39 @@ tests first).
 are ported from **OpenAPS AIMI** by MTR93600 (https://github.com/MTR93600/OpenApsAIMI,
 `DetermineBasalAIMI2.kt`), with AIMI's thresholds. The blended BG idea (chapter 1) comes from
 **Boost**. Everything, this fork included, is AGPL-3.0.
+
+## First start
+
+After the install Auto ISF is **not** running, and nothing on the screen says so. Three steps on the
+phone come first. Until step 1 is done, Auto ISF is not even in the list of algorithms: the loop runs
+on another one (OpenAPS SMB is the default), and of this manual only chapter 7 works.
+
+**Auto ISF is your own choice and your own risk.** The app itself calls it an "experimental algorithm
+for advanced users". AAPS lets you switch it on only in a development version, and only with
+*engineering mode*. The AAPS documentation warns that engineering mode can break the loop entirely
+([Development branch](https://wiki.aaps.app/en/latest/AdvancedOptions/DevBranch.html)). Cadence asks
+for engineering mode only, because it also follows the release versions of AAPS. It keeps that
+barrier and does not take the step for you. Engineering mode also opens other things that AAPS keeps
+for developers, such as Autotune and a few hidden settings. Leave them alone if you do not know them.
+
+1. **Engineering mode.** Put a file with the name `engineering_mode` into the folder `extra` of the
+   AAPS directory on the phone. Only the name counts: the file can be empty, and the name must not
+   end with `.txt` or anything else. The easy way is to copy any small file there and to rename it.
+   Then close the app with **Exit** in the side menu and start it again: the app looks into the
+   folder only once after its start.
+
+   If you do not see a folder `extra`: **Maintenance → AAPS directory** shows the chosen folder, and
+   a tap lets you choose one. Then make the folder `extra` in it yourself.
+2. **Choose Auto ISF.** Side menu → **Configuration** → **APS** → **Auto ISF**. If it is not in the
+   list, step 1 did not work: check the name of the file and the folder, then **Exit** and start the
+   app again.
+3. **Simple mode off.** **Settings** (the gear icon) → **General** → **Simple mode**. It is on
+   after a new install, and the gear icon is crossed out while it is on. In Simple mode the settings
+   of Cadence are hidden and use their defaults: you can not switch anything on.
+
+After these steps Auto ISF runs with its default values. Its weights stay off until you switch on
+**Enable AutoISF** in the *AutoISF settings*, or easy tuning (chapter 8). Cadence changes nothing in
+the dosing until you switch one of its parts on.
 
 ## 1. Blended BG
 
