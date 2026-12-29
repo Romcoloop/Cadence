@@ -10,8 +10,8 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 
 /**
- * Insulin of a time in the past, as the meal dose and the basal check count it: the boluses, and the
- * basal the loop gave above or below the profile.
+ * Insulin of a time in the past, as the meal dose counts it: the boluses, and the basal the loop gave
+ * above or below the profile.
  */
 @SingleIn(AppScope::class)
 @Inject

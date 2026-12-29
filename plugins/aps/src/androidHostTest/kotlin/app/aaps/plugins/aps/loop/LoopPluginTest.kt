@@ -118,7 +118,7 @@ class LoopPluginTest : TestBaseWithProfile() {
      *
      * The whole scope is cancelled, not only the SMB fallback: a loop run also leaves the job that
      * stores the device status five seconds later, and that job is private to the plugin. It woke up
-     * after the mocks were cleared and failed a test of `LearningEngineTest`.
+     * after the mocks were cleared and failed a test of another class.
      */
     @AfterEach fun cancelPendingWork() {
         loopPlugin.smbFallbackJob?.cancel()

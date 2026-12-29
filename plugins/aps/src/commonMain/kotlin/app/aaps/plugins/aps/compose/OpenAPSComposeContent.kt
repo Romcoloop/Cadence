@@ -13,12 +13,6 @@ import app.aaps.core.ui.compose.ToolbarConfig
 import app.aaps.plugins.aps.openAPSAutoISF.EasyTuning
 import app.aaps.plugins.aps.openAPSAutoISF.EasyTuningCard
 import app.aaps.plugins.aps.openAPSAutoISF.EasyTuningViewModel
-import app.aaps.plugins.aps.openAPSAutoISF.basalCheck.BasalCheck
-import app.aaps.plugins.aps.openAPSAutoISF.basalCheck.BasalCheckCard
-import app.aaps.plugins.aps.openAPSAutoISF.basalCheck.BasalCheckViewModel
-import app.aaps.plugins.aps.openAPSAutoISF.learning.Learning
-import app.aaps.plugins.aps.openAPSAutoISF.learning.LearningCard
-import app.aaps.plugins.aps.openAPSAutoISF.learning.LearningViewModel
 import app.aaps.plugins.aps.openAPSAutoISF.logAnalysis.AutoIsfLogAnalysis
 import app.aaps.plugins.aps.openAPSAutoISF.logAnalysis.AutoIsfLogAnalysisCard
 import app.aaps.plugins.aps.openAPSAutoISF.logAnalysis.AutoIsfLogAnalysisViewModel
@@ -35,10 +29,6 @@ class OpenAPSComposeContent(
     private val logAnalysis: AutoIsfLogAnalysis? = null,
     /** Only AutoISF has it. Null hides the meal dose card. */
     private val mealDose: MealDose? = null,
-    /** Only AutoISF has it. Null hides the basal check card. */
-    private val basalCheck: BasalCheck? = null,
-    /** Only AutoISF has it. Null hides the learning card. */
-    private val learning: Learning? = null,
     /** Only AutoISF has it. Null hides the card with the two sliders of easy tuning. */
     private val easyTuning: EasyTuning? = null
 ) : ComposablePluginContent {
@@ -72,16 +62,6 @@ class OpenAPSComposeContent(
         }
         val mealState = mealViewModel?.uiState?.collectAsStateWithLifecycle()
 
-        val basalViewModel = basalCheck?.let { check ->
-            remember { BasalCheckViewModel(basalCheck = check, rh = rh, scope = scope) }
-        }
-        val basalState = basalViewModel?.uiState?.collectAsStateWithLifecycle()
-
-        val learningViewModel = learning?.let { learned ->
-            remember { LearningViewModel(learning = learned, rxBus = rxBus, rh = rh, scope = scope) }
-        }
-        val learningState = learningViewModel?.uiState?.collectAsStateWithLifecycle()
-
         val easyViewModel = easyTuning?.let { easy ->
             remember { EasyTuningViewModel(easyTuning = easy, scope = scope) }
         }
@@ -90,13 +70,11 @@ class OpenAPSComposeContent(
         val hasEasyCard = easyViewModel != null && easyState != null
         val hasMealCard = mealViewModel != null && mealState != null
         val hasLogCard = logViewModel != null && logState != null
-        val hasBasalCard = basalViewModel != null && basalState != null
-        val hasLearningCard = learningState != null
 
         OpenAPSScreen(
             state = state.value,
             onRefresh = viewModel::onRefresh,
-            header = if (hasEasyCard || hasMealCard || hasLogCard || hasBasalCard || hasLearningCard) {
+            header = if (hasEasyCard || hasMealCard || hasLogCard) {
                 {
                     // The sliders are first: they are moved before a meal and after a walk, and the
                     // QuickLaunch tile of the main screen opens this screen for them.
@@ -131,17 +109,6 @@ class OpenAPSComposeContent(
                             onStepClick = logViewModel::onStepClick,
                             onApplyConfirm = logViewModel::onApplyConfirm,
                             onApplyDismiss = logViewModel::onApplyDismiss
-                        )
-                    }
-                    // The learning works by itself. Its card only shows what it does.
-                    if (learningState != null) {
-                        LearningCard(state = learningState.value)
-                    }
-                    // The basal check is last: it is looked at once in a while, not every day.
-                    if (basalViewModel != null && basalState != null) {
-                        BasalCheckCard(
-                            state = basalState.value,
-                            onCheck = basalViewModel::onCheck
                         )
                     }
                 }
