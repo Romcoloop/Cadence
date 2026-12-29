@@ -264,6 +264,20 @@ enum class BooleanKey(
         defaultedBySM = true,
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
     ),
+    /**
+     * The short form of the step rules: on = the sport guard, the longer SMB interval and the effort
+     * protection together, with the step limits of [IntKey.ApsAutoIsfStepsLevel]. Used only in the
+     * short form, see [AutoIsfStepsMode].
+     */
+    ApsAutoIsfStepsProtection(
+        "autoISF_steps_protection",
+        false,
+        KeysStrings.pref_title_autoisf_steps_protection,
+        KeysStrings.pref_summary_autoisf_steps_protection,
+        defaultedBySM = true,
+        visibility = AutoIsfVisibility.STEPS_SHORT,
+        sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
+    ),
     /** Movement stops the temp basal and the SMBs. After it, both come back to 100 % in a slow ramp. */
     ApsAutoIsfStepsSportGuard(
         "autoISF_steps_sport_guard",
@@ -271,6 +285,7 @@ enum class BooleanKey(
         KeysStrings.pref_title_autoisf_steps_sport_guard,
         KeysStrings.pref_summary_autoisf_steps_sport_guard,
         defaultedBySM = true,
+        visibility = AutoIsfVisibility.STEPS_BY_HAND,
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
     ),
     /** After activity the SMBs are spaced to at least 10 minutes, while still moving to 15. */
@@ -280,6 +295,7 @@ enum class BooleanKey(
         KeysStrings.pref_title_autoisf_steps_smb_interval,
         KeysStrings.pref_summary_autoisf_steps_smb_interval,
         defaultedBySM = true,
+        visibility = AutoIsfVisibility.STEPS_BY_HAND,
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
     ),
     /** Smaller SMBs while walking and for a while after, scaled by how hard and how long. */
@@ -289,6 +305,7 @@ enum class BooleanKey(
         KeysStrings.pref_title_autoisf_steps_effort_protection,
         KeysStrings.pref_summary_autoisf_steps_effort_protection,
         defaultedBySM = true,
+        visibility = AutoIsfVisibility.STEPS_BY_HAND,
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
     ),
     /** In the morning no SMB until the phone has counted N steps in one hour: asleep = corrections by basal only. */
@@ -297,6 +314,19 @@ enum class BooleanKey(
         false,
         KeysStrings.pref_title_autoisf_steps_wake_gate,
         KeysStrings.pref_summary_autoisf_steps_wake_gate,
+        defaultedBySM = true,
+        sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
+    ),
+    /**
+     * Picks the form of the step settings. On: the sport guard, the longer SMB interval and the effort
+     * protection each have their own switch and numbers, and [ApsAutoIsfStepsProtection] is not used.
+     * Off: the short form. A phone that never stored this is asked through [AutoIsfStepsMode].
+     */
+    ApsAutoIsfStepsByHand(
+        "autoISF_steps_by_hand",
+        false,
+        KeysStrings.pref_title_autoisf_steps_by_hand,
+        KeysStrings.pref_summary_autoisf_steps_by_hand,
         defaultedBySM = true,
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
     ),

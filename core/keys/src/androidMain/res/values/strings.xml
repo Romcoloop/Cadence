@@ -402,6 +402,13 @@
     <string name="pref_summary_autoisf_meal_dose_value">Insulin given at the start of this meal. 0 gives no dose: the meal is only noted, so a dose can be suggested later. The max bolus of AAPS also limits it.</string>
     <string name="pref_title_autoisf_steps_phone_source">Use the phone as step source</string>
     <string name="pref_summary_autoisf_steps_phone_source">On: the step rules use only the steps counted by the phone (needs the Physical activity permission). Off: they use only the steps sent by your watch. The two are never mixed. The phone also stores its steps, so the automation trigger "Steps count" works without a watch. The loop log line "steps (phone)" or "steps (watch)" shows which source was used.</string>
+    <string name="pref_title_autoisf_steps_protection">Activity protection</string>
+    <string name="pref_summary_autoisf_steps_protection">Less insulin while you move and for a while after. One switch for three rules: the sport guard (zero temp basal and no SMB while you move, then a slow way back to full dosing), a longer time between SMBs after activity, and smaller SMBs while walking. The rules only reduce insulin. They need step data; without it they do nothing.</string>
+    <string name="pref_title_autoisf_steps_level">Sensitivity to steps</string>
+    <string name="pref_summary_autoisf_steps_level">How easily the sport guard starts. High: after fewer steps, so also after a short or slow walk. Low: only after more steps. A fast walk (400 steps in 5 minutes and 800 in 10) starts it at every sensitivity. The other two rules do not change.</string>
+    <string name="autoisf_steps_level_low">Low: from 3000 steps in 30 minutes</string>
+    <string name="autoisf_steps_level_medium">Medium: from 2000 steps in 30 minutes</string>
+    <string name="autoisf_steps_level_high">High: from 1400 steps in 30 minutes</string>
     <string name="pref_title_autoisf_steps_sport_guard">Sport guard</string>
     <string name="pref_summary_autoisf_steps_sport_guard">While you move: temp basal 0%, and no SMB (a little less SMB for a mild walk). The step limits for the three levels are set below; a higher limit starts the guard later. After the walk: 10 minutes with no basal and no SMB, then SMB and temp basal come back to 100% slowly (30 to 120 minutes, longer after a longer walk). From OpenAPS AIMI, with a slower way back.</string>
     <string name="pref_title_autoisf_steps_mild_steps_60">Sport guard, mild: steps in 60 min</string>
@@ -426,6 +433,8 @@
     <string name="pref_summary_autoisf_steps_wake_end_hour">Hour of the day, 1 to 14. From this hour SMBs are allowed again, whatever the steps.</string>
     <string name="pref_title_autoisf_steps_effort_protection">Effort protection</string>
     <string name="pref_summary_autoisf_steps_effort_protection">Smaller SMBs while walking (from 25 steps per minute) and for 30 to 120 minutes after, depending on how hard and how long. The SMB is reduced to at most 45 percent of its size. Never makes an SMB larger. From OpenAPS AIMI.</string>
+    <string name="pref_title_autoisf_steps_by_hand">Set each step rule by hand</string>
+    <string name="pref_summary_autoisf_steps_by_hand">Off: Activity protection and its sensitivity are used. On: the sport guard, the longer SMB interval and the effort protection each have their own switch, and the sport guard has its five step limits. Each form keeps its own switches, and only the form you see is used. After you change this switch, check which rules are on.</string>
     <string name="pref_title_dura_weight">Duration ISF weight</string>
     <string name="openapsama_dura_ISF_weight_summary">This is the weight applied during longer lasting, elevated glucose plateaus and which strengthens ISF thereby potentially increasing insulin delivery.\n\nThe default value 0.0 effectively shuts off this effect.</string>
     <string name="pref_title_smb_delivery_ratio">SMB delivery ratio</string>

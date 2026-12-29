@@ -4,6 +4,7 @@ import app.aaps.core.data.model.SC
 import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
+import app.aaps.core.keys.AutoIsfStepsMode
 import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.IntKey
 import app.aaps.core.keys.interfaces.Preferences
@@ -19,7 +20,9 @@ import app.aaps.core.keys.interfaces.Preferences
  *   switch (on = the phone, off = the watch; see [windows]), runs the sport guard
  *   ([ActivityAfterglow]), the effort belief and the morning wake gate and puts the rules together.
  *
- * Every rule has its own switch and all are off by default. Off = the run is the same as upstream.
+ * The settings have two forms, see [rules]: the short form with one switch for the sport guard, the
+ * SMB interval and the effort protection, or every rule with its own switch. The morning wake gate
+ * has its own switch in both. All are off by default. Off = the run is the same as upstream.
  */
 class AutoIsfSteps(
     private val preferences: Preferences,
@@ -41,12 +44,53 @@ class AutoIsfSteps(
 
     val phoneSourceOn: Boolean get() = preferences.get(BooleanKey.ApsAutoIsfStepsPhoneSource)
 
-    /** True when any step rule is switched on, so a missing step source is worth a log line. */
-    val anyRuleOn: Boolean
-        get() = preferences.get(BooleanKey.ApsAutoIsfStepsSportGuard) ||
-            preferences.get(BooleanKey.ApsAutoIsfStepsSmbInterval) ||
-            preferences.get(BooleanKey.ApsAutoIsfStepsEffortProtection) ||
-            preferences.get(BooleanKey.ApsAutoIsfStepsWakeGate)
+    /**
+     * The sport guard, the SMB interval and the effort protection as this run uses them.
+     *
+     * - By hand ([AutoIsfStepsMode.byHand]): each rule after its own switch, the sport guard with the
+     *   five step limits of the settings. This is how it was before the short form came.
+     * - The short form: all three after the one switch, the sport guard with the step limits of the
+     *   sensitivity ([StepLevels]). The single switches and limits are not read then.
+     */
+    internal fun rules(): StepRules =
+        if (AutoIsfStepsMode.byHand(preferences)) {
+            StepRules(
+                sportGuard = preferences.get(BooleanKey.ApsAutoIsfStepsSportGuard),
+                smbInterval = preferences.get(BooleanKey.ApsAutoIsfStepsSmbInterval),
+                effort = preferences.get(BooleanKey.ApsAutoIsfStepsEffortProtection),
+                limits = guardLimits(),
+            )
+        } else {
+            StepLevels.shortForm(
+                protection = preferences.get(BooleanKey.ApsAutoIsfStepsProtection),
+                level = preferences.get(IntKey.ApsAutoIsfStepsLevel),
+            )
+        }
+
+    /**
+     * Called when the plugin starts. For a phone that has its step rules set by hand and one of them
+     * on. That is every phone that used the step rules before the short form came.
+     *
+     * - "By hand" is stored when it never was, so that the switch on the settings screen shows the
+     *   form the loop uses. [AutoIsfStepsMode.byHand] gives the same answer without it, so no run
+     *   depends on this.
+     * - The switch of the short form is stored as on when it never was. It is not read while the rules
+     *   are set by hand, so this changes no run. It is for the day the user picks the short form: the
+     *   activity rules then stay on and do not all stop at that moment.
+     *
+     * Nothing is stored in the short form, or while no single rule is on.
+     */
+    fun prepareForms() {
+        if (!AutoIsfStepsMode.byHand(preferences) || !AutoIsfStepsMode.singleRuleOn(preferences)) return
+        if (preferences.getIfExists(BooleanKey.ApsAutoIsfStepsByHand) == null) {
+            preferences.put(BooleanKey.ApsAutoIsfStepsByHand, true)
+            aapsLogger.debug(LTag.APS, "AutoISF steps: a single step rule is on, the settings stay by hand")
+        }
+        if (preferences.getIfExists(BooleanKey.ApsAutoIsfStepsProtection) == null) {
+            preferences.put(BooleanKey.ApsAutoIsfStepsProtection, true)
+            aapsLogger.debug(LTag.APS, "AutoISF steps: the short form will start with activity protection on")
+        }
+    }
 
     /** Starts or stops the phone step counter after the switch, and stores the steps once a minute. */
     suspend fun tick(nowMs: Long) {
@@ -110,7 +154,7 @@ class AutoIsfSteps(
         }
     }
 
-    /** The five sport guard step limits from the settings. */
+    /** The five sport guard step limits from the settings, used when the rules are set by hand. */
     private fun guardLimits() = ActivityAfterglow.Limits(
         mild60 = preferences.get(IntKey.ApsAutoIsfStepsMildSteps60),
         guard30 = preferences.get(IntKey.ApsAutoIsfStepsGuardSteps30),
@@ -127,11 +171,9 @@ class AutoIsfSteps(
      * @param lastBolusTimeMs time of the last bolus or SMB, 0 when there was none
      */
     suspend fun decide(nowMs: Long, bg: Double, delta: Double, lastBolusTimeMs: Long): StepsActivity {
-        val sportGuard = preferences.get(BooleanKey.ApsAutoIsfStepsSportGuard)
-        val smbInterval = preferences.get(BooleanKey.ApsAutoIsfStepsSmbInterval)
-        val effortOn = preferences.get(BooleanKey.ApsAutoIsfStepsEffortProtection)
+        val rules = rules()
         val wakeGateOn = preferences.get(BooleanKey.ApsAutoIsfStepsWakeGate)
-        if (!sportGuard && !smbInterval && !effortOn && !wakeGateOn) {
+        if (!rules.anyOn && !wakeGateOn) {
             lastEffort = null
             afterglowMemory = ActivityAfterglow.Memory()
             return StepsActivity.NONE
@@ -158,7 +200,7 @@ class AutoIsfSteps(
             wakeState = WakeGate.State()
             null
         }
-        val effort = if (effortOn) {
+        val effort = if (rules.effort) {
             val (assessment, memory) = EffortActivityBelief.assess(w, nowMs, effortMemory)
             effortMemory = memory
             assessment
@@ -166,8 +208,8 @@ class AutoIsfSteps(
             null
         }
         lastEffort = effort
-        val afterglow = if (sportGuard) {
-            val (result, memory) = ActivityAfterglow.assess(w, bg, delta, nowMs, afterglowMemory, guardLimits())
+        val afterglow = if (rules.sportGuard) {
+            val (result, memory) = ActivityAfterglow.assess(w, bg, delta, nowMs, afterglowMemory, rules.limits)
             afterglowMemory = memory
             result
         } else {
@@ -175,7 +217,9 @@ class AutoIsfSteps(
             null
         }
         val lastSmbAgeMinutes = if (lastBolusTimeMs > 0L) (nowMs - lastBolusTimeMs) / 60_000.0 else Double.MAX_VALUE
-        return StepsActivityRules.decide(w, bg, lastSmbAgeMinutes, smbInterval, afterglow, effort, wakeGate)
+        val decided = StepsActivityRules.decide(w, bg, lastSmbAgeMinutes, rules.smbInterval, afterglow, effort, wakeGate)
+        // The log says which form gave the rules: the short form names its sensitivity.
+        return if (rules.label.isEmpty()) decided else decided.copy(log = "${rules.label}; ${decided.log}")
     }
 
     companion object {

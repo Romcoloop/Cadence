@@ -19,7 +19,8 @@ in the Configuration, and Simple mode off. The manual has them at its start:
   the manual.
 * **Branch to build and install:** `main` (workflow "AutoISF APK" under Actions). It also has step
   counting with the phone and three step rules from OpenAPS AIMI (sport guard, SMB spacing after
-  activity, effort protection), all off by default - see chapter 6 of the manual.
+  activity, effort protection), all off by default. One switch, **Activity protection**, turns the
+  three on together, and each can also be set by hand - see chapter 6 of the manual.
 * Everything else is upstream AndroidAPS, see below. Use it at your own risk, as with any AAPS build.
 
 ## How this fork is checked

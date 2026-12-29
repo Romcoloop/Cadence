@@ -103,13 +103,16 @@ autoISF_meal_dose_undo|StringNonKey|false
 autoISF_meal_dose_waiting|StringNonKey|false
 autoISF_meal_dose_work_day_at|LongNonKey|false
 autoISF_min|DoubleKey|true
+autoISF_steps_by_hand|BooleanKey|true
 autoISF_steps_effort_protection|BooleanKey|true
 autoISF_steps_guard_steps_30|IntKey|true
 autoISF_steps_guard_steps_60|IntKey|true
+autoISF_steps_level|IntKey|true
 autoISF_steps_long_steps_180|IntKey|true
 autoISF_steps_long_steps_60|IntKey|true
 autoISF_steps_mild_steps_60|IntKey|true
 autoISF_steps_phone_source|BooleanKey|true
+autoISF_steps_protection|BooleanKey|true
 autoISF_steps_smb_interval|BooleanKey|true
 autoISF_steps_sport_guard|BooleanKey|true
 autoISF_steps_wake_end_hour|IntKey|true

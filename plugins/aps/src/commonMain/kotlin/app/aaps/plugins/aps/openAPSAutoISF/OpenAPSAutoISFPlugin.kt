@@ -162,6 +162,9 @@ open class OpenAPSAutoISFPlugin(
 
     override suspend fun onStart() {
         super.onStart()
+        // A phone that used the single step rules before the short form came keeps them. Only where
+        // the loop runs: a client gets the switches from its master.
+        if (config.APS) steps.prepareForms()
         val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
         stepsScope = scope
         // Once a minute: start or stop the phone step counter after its switch, store the steps.
@@ -981,8 +984,14 @@ open class OpenAPSAutoISFPlugin(
                 key = "auto_isf_steps",
                 title = ApsStrings.autoisf_steps_title,
                 summary = ApsStrings.autoisf_steps_summary,
+                // Two forms, and the last switch picks one. The short form: one switch for the three
+                // rules and a sensitivity. By hand: every rule with its own switch and numbers. The
+                // rows of the other form are hidden by the visibility rule of their keys. The step
+                // source and the morning gate are in both.
                 items = listOf(
                     BooleanKey.ApsAutoIsfStepsPhoneSource,
+                    BooleanKey.ApsAutoIsfStepsProtection,
+                    IntKey.ApsAutoIsfStepsLevel,
                     BooleanKey.ApsAutoIsfStepsSportGuard,
                     IntKey.ApsAutoIsfStepsMildSteps60,
                     IntKey.ApsAutoIsfStepsGuardSteps30,
@@ -994,7 +1003,8 @@ open class OpenAPSAutoISFPlugin(
                     BooleanKey.ApsAutoIsfStepsWakeGate,
                     IntKey.ApsAutoIsfStepsWakeSteps,
                     IntKey.ApsAutoIsfStepsWakeStartHour,
-                    IntKey.ApsAutoIsfStepsWakeEndHour
+                    IntKey.ApsAutoIsfStepsWakeEndHour,
+                    BooleanKey.ApsAutoIsfStepsByHand
                 )
             ),
             // The other switches and limits of the loop. They were on the first screen before. Most

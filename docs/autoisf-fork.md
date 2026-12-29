@@ -10,7 +10,7 @@ six places. Everything else is upstream AndroidAPS.
 |---|---|---|
 | 1. Blended BG for bg_ISF | AutoISF settings → Blended BG ISF weight | weight 0.0 = as upstream |
 | 2. AutoISF log analysis (the tuning card) | card on the AutoISF plugin screen | reads only; writes on "Apply" |
-| 3. Steps and activity | AutoISF settings → Steps and activity | all 5 switches off = as upstream |
+| 3. Steps and activity | AutoISF settings → Steps and activity | all switches off = as upstream |
 | 4. SMB always with any sensor | AutoISF settings → SMB always with any sensor | switch off = as upstream |
 | 5. Easy tuning: two sliders instead of the 15 numbers | AutoISF plugin settings → Easy tuning | switch off = the full settings are used |
 | 6. Meal dose: the "Eating" button with a dose for each main meal (new, branch `meal-dose`) | AutoISF settings → Meal dose, and a card on the AutoISF plugin screen | switch off = as upstream |
@@ -226,23 +226,70 @@ maxSMBBasalMinutes 30, UAM 30, target 6.2 mmol/l, ISF 2.27 mmol/l/U, CR 12 g/U.
 
 ## 6. Steps and activity
 
-Five switches in AutoISF settings → **Steps and activity**. All are off; off = as upstream. The rules
+AutoISF settings → **Steps and activity**. Everything is off at first; off = as upstream. The rules
 are ported from OpenAPS AIMI (MTR93600/OpenApsAIMI, AGPL-3.0) and **only reduce**: they never add an
 SMB or basal. Without step data nothing fires.
 
-| Switch | What it does |
-|---|---|
-| Use the phone as step source | Picks **one** source for all step rules, never a mix. **On:** only the phone's step sensor. The phone also stores its steps in the database the way a watch does (5/10/15/30/60/180 minute rows, once a minute), so the upstream automation trigger "Steps count" works without a watch. Needs the **Physical activity** permission; the app asks for it in the permissions sheet. **Off:** only the steps sent by your watch. If the chosen source has no fresh data (under 15 minutes old), the step rules do nothing; there is no silent switch to the other source. An older watch app sends its 10 and 15 minute values as single 5 minute blocks and the app adds the blocks up; a watch app from AAPS #5499 on sends sums and the app takes them as they are. The app sees which form the watch sends, so both sources read the same way, also when the phone and the watch do not have the same version. A watch counts finished 5 minute blocks, so its newest value can be up to 5 minutes old. |
-| Sport guard | Three levels from the steps (mild, guard, long). While you move: temp basal **0 %**, SMB 0 (mild: SMB × 0.8). After you stop: a short hold, then SMB and temp basal come back to 100 % slowly (30 to 120 minutes). The step limits of the levels are five settings under the switch (see 6.1). |
-| Longer SMB interval after activity | After > 1500 steps in 3 h with BG < 120 mg/dl (6.7) at least 10 min between SMBs; while still moving (> 100/5 min and > 500/30 min, last SMB older than 20 min) at least 15 min. |
-| Morning: SMB only after waking | Between the start and end hour (default 03:00–10:00) **no SMB until N steps are counted within one hour** (default 150, a setting). While asleep a dawn rise is corrected by temp basal only (as with SMB off). Waking is a latch: once open, the gate stays open until the end hour, also while sitting still at breakfast. Outside the window the latch is reset. Without step data nothing is blocked. Steps do not tell dawn from a meal; they tell sleep from being awake. Once awake, the rise shape (acce_ISF) and a declared meal decide. |
-| Effort protection | From 25 steps/min the SMB gets smaller, at a brisk walk (40/min and more) down to ×0.45. After the walk the protection fades over 30 min (a short walk) up to 120 min (30+ min of walking). A short burst (5 minute window only) reduces the SMB now but does not start the long protection; that needs the 15 minute window. |
+The screen has two forms. The last switch, **Set each step rule by hand**, picks one:
 
-The loop log has a line `steps: steps (watch) 5m=… 10m=… 30m=… 60m=… 180m=…; …` (`phone` when the phone is the source; all windows are sums) and the reason carries
+- **The short form** (the switch is off; a new install starts here). One switch, **Activity
+  protection**, turns three rules on together. One choice, **Sensitivity to steps**, sets the step
+  limits of the sport guard.
+- **By hand** (the switch is on). Each of the three rules has its own switch, and the sport guard has
+  its five step limits. This is the screen of all builds before the short form.
+
+The step source and the morning gate are the same in both forms.
+
+| Row | Form | What it does |
+|---|---|---|
+| Use the phone as step source | both | Picks **one** source for all step rules, never a mix. **On:** only the phone's step sensor. The phone also stores its steps in the database the way a watch does (5/10/15/30/60/180 minute rows, once a minute), so the upstream automation trigger "Steps count" works without a watch. Needs the **Physical activity** permission; the app asks for it in the permissions sheet. **Off:** only the steps sent by your watch. If the chosen source has no fresh data (under 15 minutes old), the step rules do nothing; there is no silent switch to the other source. An older watch app sends its 10 and 15 minute values as single 5 minute blocks and the app adds the blocks up; a watch app from AAPS #5499 on sends sums and the app takes them as they are. The app sees which form the watch sends, so both sources read the same way, also when the phone and the watch do not have the same version. A watch counts finished 5 minute blocks, so its newest value can be up to 5 minutes old. |
+| Activity protection | short | The sport guard, the longer SMB interval after activity and the effort protection, all three on or off together. What each of them does is in the three "by hand" rows below. |
+| Sensitivity to steps | short | Shown while Activity protection is on. Low, medium or high: one choice in place of the five step limits of the sport guard (see the table below). Medium is the start. |
+| Sport guard | by hand | Three levels from the steps (mild, guard, long). While you move: temp basal **0 %**, SMB 0 (mild: SMB × 0.8). After you stop: a short hold, then SMB and temp basal come back to 100 % slowly (30 to 120 minutes). The step limits of the levels are five settings under the switch (see 6.1). |
+| Longer SMB interval after activity | by hand | After > 1500 steps in 3 h with BG < 120 mg/dl (6.7) at least 10 min between SMBs; while still moving (> 100/5 min and > 500/30 min, last SMB older than 20 min) at least 15 min. |
+| Effort protection | by hand | From 25 steps/min the SMB gets smaller, at a brisk walk (40/min and more) down to ×0.45. After the walk the protection fades over 30 min (a short walk) up to 120 min (30+ min of walking). A short burst (5 minute window only) reduces the SMB now but does not start the long protection; that needs the 15 minute window. |
+| Morning: SMB only after waking | both | Between the start and end hour (default 03:00–10:00) **no SMB until N steps are counted within one hour** (default 150, a setting). While asleep a dawn rise is corrected by temp basal only (as with SMB off). Waking is a latch: once open, the gate stays open until the end hour, also while sitting still at breakfast. Outside the window the latch is reset. Without step data nothing is blocked. Steps do not tell dawn from a meal; they tell sleep from being awake. Once awake, the rise shape (acce_ISF) and a declared meal decide. |
+| Set each step rule by hand | both | Picks the form: off = the short form, on = by hand. |
+
+**The sensitivity.** The numbers are the five step limits of the sport guard (6.1):
+
+| Sensitivity to steps | Mild: steps in 60 min | Strong: steps in 30 min | Strong: steps in 60 min | Long: steps in 60 min | Long: steps in 180 min |
+|---|---|---|---|---|---|
+| Low | 3500 | 3000 | 6000 | 9000 | 10000 |
+| Medium | 2500 | 2000 | 4000 | 6000 | 7000 |
+| High | 1800 | 1400 | 2800 | 4200 | 5000 |
+
+Medium has the defaults of the five settings. With a higher sensitivity the sport guard needs fewer
+steps: it starts after a shorter or slower walk, and so it holds insulin back more often. The fast
+start (400 steps in 5 min and 800 in 10 min) is the same at all three, so a brisk walk (80 steps a
+minute or more) starts the guard after about 10 minutes at every sensitivity. The longer SMB interval
+and the effort protection do not change with the sensitivity. Low and high are a first guess (about
+1.5 times and 0.7 times medium). They are not tested on a phone yet.
+
+**The two forms and what runs:**
+
+- Each form keeps its own switches and numbers, and only the form on the screen is used. The other
+  one stays stored and comes back when you change the switch.
+- So a change of the form can change what runs. After you change the switch, check which rules are
+  on. A new install that turns **Set each step rule by hand** on finds the three single switches off.
+- The short form always runs all three rules, with the step limits of the sensitivity. It does not
+  use the limits you set by hand, and it also runs a rule that you had off by hand.
+- An update changes nothing by itself. A phone that had one of the three rules on stays "by hand",
+  with its own switches and limits. The app stores this when the plugin starts. For such a phone it
+  also turns **Activity protection** on, for the day you pick the short form: the rules then stay on
+  and do not all stop at that moment.
+- A settings file from an older build has no switch for the form, so an import does not change the
+  form of the phone. A phone in the short form stays in the short form: the single rules from the file
+  are stored but not used. On a new install such a file gives "by hand" when one of its three rules is on.
+
+The loop log has a line `steps: steps (watch) 5m=… 10m=… 30m=… 60m=… 180m=…; …` (`phone` when the phone is the source; all windows are sums). In the short form the line starts with the sensitivity: `steps: activity protection medium; steps (watch) …`. The reason carries
 `afterglow …` and `sport guard: …` (see 6.1), `effort x0.62: SMB 0.80 -> 0.40U` or `Waiting …`.
 
-A safe start: first only the step source (the switch **Use the phone as step source**), look at the step graph and the `steps:` log
-line for a day or two. Then **Effort protection** (the mildest, gradual), then **Sport guard**. The
+A safe start: first only the step source (the switch **Use the phone as step source**), and look at the
+step graph for a day or two. Then turn **Activity protection** on with the sensitivity at medium, and
+read the `steps:` line in the loop log: it shows the step sums and what the rules did. The line is
+there only while a rule is on. To go more slowly, set the rules by hand and turn on
+**Effort protection** first (the mildest, gradual), then **Sport guard**. The
 upstream automation with the trigger "Steps count" + the action "Start temp target" replaces AIMI's
 "target 130 while active" rule, so that rule is not here.
 
@@ -250,7 +297,7 @@ For developers: `openAPSAutoISF/steps/` – `StepBuckets.kt` (minute buckets, wi
 `PhoneStepCounter.kt` (interface; `AndroidPhoneStepCounter` in androidMain, iOS and desktop answer
 "not available"), `AutoIsfSteps.kt` (store to the database, read, memory), `StepsActivityRules.kt`,
 `EffortActivityBelief.kt` and `WakeGate.kt` (pure rules, tests in `commonTest`). `determine_basal` takes
-`steps_activity: StepsActivity`. Keys `autoISF_steps_*` in `BooleanKey` and `IntKey`. `AutoIsfSteps.windows` picks the source (`StepSource`) and reads the watch rows as sums: `watchSendsSums` tells the two watch forms apart, `StepWindows.fromWatchBlocks` adds up the blocks of an older watch app and `StepWindows.fromWatchSums` takes the sums of a newer one. The sport guard is `ActivityAfterglow.kt`
+`steps_activity: StepsActivity`. Keys `autoISF_steps_*` in `BooleanKey` and `IntKey`. The two forms of the settings: `AutoIsfStepsMode` in `core/keys` says which form is in use, and the settings screen and the loop both ask it. `StepLevels.kt` has the table of the sensitivities and `StepRules`, the rules one run uses. `AutoIsfSteps.rules()` reads them, and `AutoIsfSteps.prepareForms()` runs when the plugin starts. The keys of the short form are `autoISF_steps_protection`, `autoISF_steps_level` and `autoISF_steps_by_hand`. `AutoIsfSteps.windows` picks the source (`StepSource`) and reads the watch rows as sums: `watchSendsSums` tells the two watch forms apart, `StepWindows.fromWatchBlocks` adds up the blocks of an older watch app and `StepWindows.fromWatchSums` takes the sums of a newer one. The sport guard is `ActivityAfterglow.kt`
 (pure, with its memory kept in `AutoIsfSteps`); the temp basal limit runs after the dosing in
 `DetermineBasalAutoISF.limitBasalBySteps`.
 
@@ -259,7 +306,8 @@ For developers: `openAPSAutoISF/steps/` – `StepBuckets.kt` (minute buckets, wi
 The old guard let go at once when there were 0 steps in 5 minutes, and the dosing jumped back to
 100 %. Now it has three levels and a slow way back.
 
-The step limits are settings under **Sport guard** (the numbers below are the defaults). Each one has
+The step limits are settings under **Sport guard**, shown while the rules are set by hand (the numbers
+below are the defaults). In the short form the sensitivity sets all five (see the table in chapter 6). Each one has
 a range, so a typing mistake cannot switch the guard off. A higher limit starts the guard later, so
 there is less protection. The levels are checked from the highest down; a limit set below a lower
 level only makes that lower level skipped. The fast start (400 in 5 min and 800 in 10 min) and the

@@ -10,7 +10,7 @@ miestach. Všetko ostatné je upstream AndroidAPS.
 |---|---|---|
 | 1. Blended BG pre bg_ISF | AutoISF settings → Blended BG ISF weight | váha 0,0 = ako upstream |
 | 2. AutoISF log analysis (ladiaca karta) | karta na obrazovke pluginu AutoISF | len číta; zapisuje po „Použiť“ |
-| 3. Kroky a aktivita | AutoISF settings → Steps and activity | všetkých 5 prepínačov vypnutých = ako upstream |
+| 3. Kroky a aktivita | AutoISF settings → Steps and activity | všetky prepínače vypnuté = ako upstream |
 | 4. SMB vždy s akýmkoľvek senzorom | AutoISF settings → SMB always with any sensor | prepínač vypnutý = ako upstream |
 | 5. Easy tuning: dva posuvníky namiesto 15 čísel | nastavenia pluginu AutoISF → Easy tuning | prepínač vypnutý = platí plné nastavenie |
 | 6. Dávka pri jedle: tlačidlo „Eating“ s dávkou pre každé hlavné jedlo (nové, vetva `meal-dose`) | AutoISF settings → Meal dose a karta na obrazovke pluginu AutoISF | prepínač vypnutý = ako upstream |
@@ -225,23 +225,71 @@ maxSMBBasalMinutes 30, UAM 30, cieľ 6,2 mmol/l, ISF 2,27 mmol/l/U, CR 12 g/U.
 
 ## 6. Kroky a aktivita
 
-Päť prepínačov v AutoISF settings → **Steps and activity**. Všetky sú vypnuté; vypnuté = ako
+AutoISF settings → **Steps and activity**. Na začiatku je všetko vypnuté; vypnuté = ako
 upstream. Pravidlá sú prenesené z OpenAPS AIMI (MTR93600/OpenApsAIMI, AGPL-3.0) a **len uberajú**:
 nikdy nepridajú SMB ani bazál. Bez údajov o krokoch nič nezasiahne.
 
-| Prepínač | Čo robí |
-|---|---|
-| Use the phone as step source | Vyberie **jeden** zdroj pre všetky pravidlá krokov, nikdy zmes. **Zapnuté:** len krokomer telefónu. Telefón ukladá kroky do databázy v rovnakej forme ako hodinky (riadky 5/10/15/30/60/180 min, každú minútu), takže funguje aj upstream automatizácia „Steps count“ bez hodiniek. Potrebuje povolenie **Fyzická aktivita** – appka si ho vypýta v hárku povolení. **Vypnuté:** len kroky, ktoré posielajú hodinky. Ak vybraný zdroj nemá čerstvé údaje (mladšie ako 15 minút), pravidlá krokov nerobia nič; ticho sa neprepne na druhý zdroj. Staršia appka v hodinkách posiela 10- a 15-minútovú hodnotu ako samostatné 5-minútové bloky a appka ich sčíta; appka v hodinkách od AAPS #5499 posiela už súčty a appka ich berie tak, ako sú. Appka sama spozná, ktorú formu hodinky posielajú, takže oba zdroje sa čítajú rovnako, aj keď telefón a hodinky nemajú rovnakú verziu. Hodinky počítajú dokončené 5-minútové bloky, preto ich najnovšia hodnota môže byť až 5 minút stará. |
-| Sport guard | Tri úrovne podľa krokov (mierna, guard, dlhá). Počas pohybu: temp bazál **0 %**, SMB 0 (mierna: SMB × 0,8). Po zastavení: krátke pridržanie, potom sa SMB a temp bazál pomaly vracajú na 100 % (30 až 120 minút). Hranice krokov pre úrovne sú päť nastavení pod prepínačom (pozri 6.1). |
-| Longer SMB interval after activity | Po > 1500 krokoch za 3 h a BG < 120 mg/dl (6,7) aspoň 10 min medzi SMB; kým sa ešte hýbeš (> 100/5 min a > 500/30 min, posledný SMB starší než 20 min) aspoň 15 min. |
-| Morning: SMB only after waking | Medzi začiatkom a koncom rannej fázy (default 03:00–10:00) **žiadne SMB, kým sa nenapočíta N krokov za hodinu** (default 150, nastaviteľné). Kým spíš, dawn rise koriguje len temp bazál (ako pri vypnutom SMB). Zobudenie je latch: raz otvorená brána ostane otvorená do konca fázy, aj keď sedíš pri raňajkách. Mimo fázy sa latch resetuje. Bez údajov o krokoch neblokuje nič. Kroky nerozlíšia dawn od jedla – rozlíšia spánok od bdenia; po zobudení rozhoduje tvar rastu (acce_ISF) a deklarácia jedla. |
-| Effort protection | Od 25 krokov/min je SMB menšie, pri svižnej chôdzi (40/min a viac) až ×0,45. Po skončení chôdze ochrana doznieva 30 min (krátka prechádzka) až 120 min (30+ min chôdze). Krátky „výbeh“ (len 5-min okno) zmenší SMB teraz, ale nespustí dlhú ochranu – na to treba 15-min okno. |
+Obrazovka má dve formy. Vyberá ich posledný prepínač **Set each step rule by hand**:
 
-V logu loopu je riadok `steps: steps (watch) 5m=… 10m=… 30m=… 60m=… 180m=…; …` (`phone`, ak je zdrojom telefón; všetky okná sú súčty) a v dôvode (reason) sú texty
+- **Krátka forma** (prepínač je vypnutý; tu začína nová inštalácia). Jeden prepínač **Activity
+  protection** zapne tri pravidlá naraz. Jedna voľba **Sensitivity to steps** nastaví hranice krokov
+  pre Sport guard.
+- **Ručne** (prepínač je zapnutý). Každé z troch pravidiel má vlastný prepínač a Sport guard má
+  svojich päť hraníc krokov. Takto vyzerala obrazovka vo všetkých zostaveniach pred krátkou formou.
+
+Zdroj krokov a ranná brána sú v oboch formách rovnaké.
+
+| Riadok | Forma | Čo robí |
+|---|---|---|
+| Use the phone as step source | obe | Vyberie **jeden** zdroj pre všetky pravidlá krokov, nikdy zmes. **Zapnuté:** len krokomer telefónu. Telefón ukladá kroky do databázy v rovnakej forme ako hodinky (riadky 5/10/15/30/60/180 min, každú minútu), takže funguje aj upstream automatizácia „Steps count“ bez hodiniek. Potrebuje povolenie **Fyzická aktivita** – appka si ho vypýta v hárku povolení. **Vypnuté:** len kroky, ktoré posielajú hodinky. Ak vybraný zdroj nemá čerstvé údaje (mladšie ako 15 minút), pravidlá krokov nerobia nič; ticho sa neprepne na druhý zdroj. Staršia appka v hodinkách posiela 10- a 15-minútovú hodnotu ako samostatné 5-minútové bloky a appka ich sčíta; appka v hodinkách od AAPS #5499 posiela už súčty a appka ich berie tak, ako sú. Appka sama spozná, ktorú formu hodinky posielajú, takže oba zdroje sa čítajú rovnako, aj keď telefón a hodinky nemajú rovnakú verziu. Hodinky počítajú dokončené 5-minútové bloky, preto ich najnovšia hodnota môže byť až 5 minút stará. |
+| Activity protection | krátka | Sport guard, dlhší interval SMB po aktivite a Effort protection – všetky tri naraz zapnuté alebo vypnuté. Čo robí každé z nich, je v troch riadkoch „ručne“ nižšie. |
+| Sensitivity to steps | krátka | Vidno ju, kým je Activity protection zapnutá. Low, Medium alebo High: jedna voľba namiesto piatich hraníc krokov pre Sport guard (pozri tabuľku nižšie). Začína sa na Medium. |
+| Sport guard | ručne | Tri úrovne podľa krokov (mierna, guard, dlhá). Počas pohybu: temp bazál **0 %**, SMB 0 (mierna: SMB × 0,8). Po zastavení: krátke pridržanie, potom sa SMB a temp bazál pomaly vracajú na 100 % (30 až 120 minút). Hranice krokov pre úrovne sú päť nastavení pod prepínačom (pozri 6.1). |
+| Longer SMB interval after activity | ručne | Po > 1500 krokoch za 3 h a BG < 120 mg/dl (6,7) aspoň 10 min medzi SMB; kým sa ešte hýbeš (> 100/5 min a > 500/30 min, posledný SMB starší než 20 min) aspoň 15 min. |
+| Effort protection | ručne | Od 25 krokov/min je SMB menšie, pri svižnej chôdzi (40/min a viac) až ×0,45. Po skončení chôdze ochrana doznieva 30 min (krátka prechádzka) až 120 min (30+ min chôdze). Krátky „výbeh“ (len 5-min okno) zmenší SMB teraz, ale nespustí dlhú ochranu – na to treba 15-min okno. |
+| Morning: SMB only after waking | obe | Medzi začiatkom a koncom rannej fázy (default 03:00–10:00) **žiadne SMB, kým sa nenapočíta N krokov za hodinu** (default 150, nastaviteľné). Kým spíš, dawn rise koriguje len temp bazál (ako pri vypnutom SMB). Zobudenie je latch: raz otvorená brána ostane otvorená do konca fázy, aj keď sedíš pri raňajkách. Mimo fázy sa latch resetuje. Bez údajov o krokoch neblokuje nič. Kroky nerozlíšia dawn od jedla – rozlíšia spánok od bdenia; po zobudení rozhoduje tvar rastu (acce_ISF) a deklarácia jedla. |
+| Set each step rule by hand | obe | Vyberá formu: vypnuté = krátka forma, zapnuté = ručne. |
+
+**Citlivosť.** Čísla sú päť hraníc krokov pre Sport guard (6.1):
+
+| Sensitivity to steps | Mild: kroky za 60 min | Strong: kroky za 30 min | Strong: kroky za 60 min | Long: kroky za 60 min | Long: kroky za 180 min |
+|---|---|---|---|---|---|
+| Low | 3500 | 3000 | 6000 | 9000 | 10000 |
+| Medium | 2500 | 2000 | 4000 | 6000 | 7000 |
+| High | 1800 | 1400 | 2800 | 4200 | 5000 |
+
+Medium má predvolené hodnoty piatich nastavení. Pri vyššej citlivosti stačí Sport guardu menej
+krokov: spustí sa po kratšej alebo pomalšej chôdzi, takže inzulín pridrží častejšie. Rýchly nástup
+(400 krokov za 5 min a 800 za 10 min) je pri všetkých troch rovnaký, takže svižná chôdza (80 krokov
+za minútu a viac) spustí guard asi po 10 minútach pri každej citlivosti. Dlhší interval SMB
+a Effort protection sa s citlivosťou nemenia. Low a High sú prvý odhad (asi 1,5-násobok
+a 0,7-násobok hodnôt Medium). Na telefóne ešte nie sú vyskúšané.
+
+**Dve formy a čo beží:**
+
+- Každá forma má vlastné prepínače a čísla a používa sa len tá, ktorú vidíš na obrazovke. Druhá
+  ostáva uložená a vráti sa, keď prepínač zmeníš.
+- Zmena formy teda môže zmeniť, čo beží. Po zmene prepínača skontroluj, ktoré pravidlá sú zapnuté.
+  Nová inštalácia, ktorá zapne **Set each step rule by hand**, nájde tri samostatné prepínače vypnuté.
+- Krátka forma spúšťa vždy všetky tri pravidlá, s hranicami krokov podľa citlivosti. Nepoužíva
+  hranice, ktoré si nastavil ručne, a spustí aj pravidlo, ktoré si mal ručne vypnuté.
+- Aktualizácia sama nič nezmení. Telefón, ktorý mal niektoré z troch pravidiel zapnuté, ostáva
+  „ručne“, s vlastnými prepínačmi a hranicami. Appka si to uloží pri štarte pluginu. Takému telefónu
+  zároveň zapne **Activity protection** – pre deň, keď si vyberieš krátku formu: pravidlá potom ostanú
+  zapnuté a nevypnú sa všetky v tej chvíli.
+- Súbor nastavení zo staršieho zostavenia prepínač formy nemá, takže import formu telefónu nezmení.
+  Telefón v krátkej forme ostáva v krátkej forme: samostatné pravidlá zo súboru sa uložia, ale
+  nepoužívajú sa. Na novej inštalácii dá taký súbor formu „ručne“, ak má niektoré z troch pravidiel
+  zapnuté.
+
+V logu loopu je riadok `steps: steps (watch) 5m=… 10m=… 30m=… 60m=… 180m=…; …` (`phone`, ak je zdrojom telefón; všetky okná sú súčty). V krátkej forme riadok začína citlivosťou: `steps: activity protection medium; steps (watch) …`. V dôvode (reason) sú texty
 `afterglow …` a `sport guard: …` (pozri 6.1), `effort x0.62: SMB 0.80 -> 0.40U` alebo `Waiting …`.
 
-Bezpečný štart: najprv len zdroj krokov (prepínač **Use the phone as step source**), pozri sa deň-dva na graf krokov a na
-riadok `steps:` v logu. Potom **Effort protection** (najmiernejšie, plynulé), potom **Sport guard**.
+Bezpečný štart: najprv len zdroj krokov (prepínač **Use the phone as step source**) a deň-dva sleduj
+graf krokov. Potom zapni **Activity protection** s citlivosťou Medium a čítaj riadok `steps:` v logu
+loopu: ukazuje sumy krokov a čo pravidlá urobili. Ten riadok je v logu, len kým je niektoré pravidlo
+zapnuté. Ak chceš ísť pomalšie, nastav pravidlá ručne a zapni najprv **Effort protection**
+(najmiernejšie, plynulé), potom **Sport guard**.
 Upstream automatizácia s triggerom „Steps count“ + akciou „Start temp target“ nahrádza AIMI pravidlo
 „cieľ 130 pri aktivite“, preto také pravidlo tu nie je.
 
@@ -249,7 +297,7 @@ Pre vývojárov: `openAPSAutoISF/steps/` – `StepBuckets.kt` (minútové koše,
 `PhoneStepCounter.kt` (rozhranie; `AndroidPhoneStepCounter` v androidMain, iOS a desktop vracajú
 „nedostupné“), `AutoIsfSteps.kt` (ukladanie do DB, čítanie, pamäť), `StepsActivityRules.kt`,
 `EffortActivityBelief.kt` a `WakeGate.kt` (čisté pravidlá, testy v `commonTest`). `determine_basal` dostáva
-`steps_activity: StepsActivity`. Kľúče `autoISF_steps_*` v `BooleanKey` a `IntKey`. `AutoIsfSteps.windows` vyberá zdroj (`StepSource`) a číta riadky z hodiniek ako súčty: `watchSendsSums` rozlíši dve formy z hodiniek, `StepWindows.fromWatchBlocks` sčíta bloky staršej appky v hodinkách a `StepWindows.fromWatchSums` prevezme súčty novšej. Sport guard je `ActivityAfterglow.kt`
+`steps_activity: StepsActivity`. Kľúče `autoISF_steps_*` v `BooleanKey` a `IntKey`. Dve formy nastavení: `AutoIsfStepsMode` v `core/keys` hovorí, ktorá forma platí, a pýta sa ho obrazovka nastavení aj loop. `StepLevels.kt` má tabuľku citlivostí a `StepRules` – pravidlá, ktoré použije jeden beh. Číta ich `AutoIsfSteps.rules()`; `AutoIsfSteps.prepareForms()` beží pri štarte pluginu. Kľúče krátkej formy sú `autoISF_steps_protection`, `autoISF_steps_level` a `autoISF_steps_by_hand`. `AutoIsfSteps.windows` vyberá zdroj (`StepSource`) a číta riadky z hodiniek ako súčty: `watchSendsSums` rozlíši dve formy z hodiniek, `StepWindows.fromWatchBlocks` sčíta bloky staršej appky v hodinkách a `StepWindows.fromWatchSums` prevezme súčty novšej. Sport guard je `ActivityAfterglow.kt`
 (čistý, pamäť drží `AutoIsfSteps`); limit temp bazálu beží po výpočte dávky v
 `DetermineBasalAutoISF.limitBasalBySteps`.
 
@@ -258,7 +306,8 @@ Pre vývojárov: `openAPSAutoISF/steps/` – `StepBuckets.kt` (minútové koše,
 Starý guard sa uvoľnil hneď, keď bolo 5 minút 0 krokov, a dávkovanie skočilo späť na 100 %. Teraz
 má tri úrovne a pomalý návrat.
 
-Hranice krokov sú nastavenia pod **Sport guard** (čísla nižšie sú predvolené). Každé má povolený rozsah,
+Hranice krokov sú nastavenia pod **Sport guard**, ktoré vidno, keď sú pravidlá nastavené ručne (čísla
+nižšie sú predvolené). V krátkej forme určuje všetkých päť voľba citlivosti (pozri tabuľku v kapitole 6). Každé má povolený rozsah,
 takže preklep guard nevypne. Vyššia hranica spustí guard neskôr, teda je menej ochrany. Úrovne sa
 kontrolujú od najvyššej; hranica nastavená pod nižšou úrovňou spôsobí len to, že sa nižšia úroveň
 preskočí. Rýchly nástup (400 za 5 min a 800 za 10 min) a test „hýbe sa teraz“ (100 krokov za 5 min,

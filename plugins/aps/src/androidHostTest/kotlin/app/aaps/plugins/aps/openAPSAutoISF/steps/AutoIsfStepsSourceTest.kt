@@ -202,7 +202,9 @@ class AutoIsfStepsSourceTest : TestBase() {
         verify(persistenceLayer).getStepsCountFromTimeToTime(now - AutoIsfSteps.MAX_AGE_MS, now)
     }
 
+    /** The sport guard set by hand, with its own switch and step limits. The two forms are in `AutoIsfStepsFormTest`. */
     private fun guardOn(guard30: Int) {
+        whenever(preferences.get(BooleanKey.ApsAutoIsfStepsByHand)).thenReturn(true)
         whenever(preferences.get(BooleanKey.ApsAutoIsfStepsSportGuard)).thenReturn(true)
         whenever(preferences.get(IntKey.ApsAutoIsfStepsMildSteps60)).thenReturn(2500)
         whenever(preferences.get(IntKey.ApsAutoIsfStepsGuardSteps30)).thenReturn(guard30)

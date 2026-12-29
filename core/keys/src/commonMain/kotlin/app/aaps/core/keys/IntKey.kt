@@ -397,6 +397,29 @@ enum class IntKey(
         dependency = BooleanKey.ApsAutoIsfEasyMode,
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
     ),
+    /**
+     * The short form of the step rules: how many steps start the sport guard. 0 = low, 1 = medium,
+     * 2 = high sensitivity. The step limits of each are in `StepLevels` of the APS plugin; medium has
+     * the defaults of the five limits below. Used only in the short form, see [AutoIsfStepsMode].
+     */
+    ApsAutoIsfStepsLevel(
+        key = "autoISF_steps_level",
+        defaultValue = 1,
+        min = 0,
+        max = 2,
+        title = KeysStrings.pref_title_autoisf_steps_level,
+        summary = KeysStrings.pref_summary_autoisf_steps_level,
+        preferenceType = PreferenceType.LIST,
+        entriesRefs = mapOf(
+            0 to KeysStrings.autoisf_steps_level_low,
+            1 to KeysStrings.autoisf_steps_level_medium,
+            2 to KeysStrings.autoisf_steps_level_high
+        ),
+        defaultedBySM = true,
+        dependency = BooleanKey.ApsAutoIsfStepsProtection,
+        visibility = AutoIsfVisibility.STEPS_SHORT,
+        sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
+    ),
     /** Steps in 60 minutes that start the mild level of [BooleanKey.ApsAutoIsfStepsSportGuard]. */
     ApsAutoIsfStepsMildSteps60(
         key = "autoISF_steps_mild_steps_60",
@@ -407,6 +430,7 @@ enum class IntKey(
         summary = KeysStrings.pref_summary_autoisf_steps_mild_steps_60,
         defaultedBySM = true,
         dependency = BooleanKey.ApsAutoIsfStepsSportGuard,
+        visibility = AutoIsfVisibility.STEPS_BY_HAND,
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
     ),
     /** Steps in 30 minutes that start the guard level of [BooleanKey.ApsAutoIsfStepsSportGuard]. */
@@ -419,6 +443,7 @@ enum class IntKey(
         summary = KeysStrings.pref_summary_autoisf_steps_guard_steps_30,
         defaultedBySM = true,
         dependency = BooleanKey.ApsAutoIsfStepsSportGuard,
+        visibility = AutoIsfVisibility.STEPS_BY_HAND,
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
     ),
     /** Steps in 60 minutes that start the guard level of [BooleanKey.ApsAutoIsfStepsSportGuard]. */
@@ -431,6 +456,7 @@ enum class IntKey(
         summary = KeysStrings.pref_summary_autoisf_steps_guard_steps_60,
         defaultedBySM = true,
         dependency = BooleanKey.ApsAutoIsfStepsSportGuard,
+        visibility = AutoIsfVisibility.STEPS_BY_HAND,
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
     ),
     /** Steps in 60 minutes that start the long level of [BooleanKey.ApsAutoIsfStepsSportGuard]. */
@@ -443,6 +469,7 @@ enum class IntKey(
         summary = KeysStrings.pref_summary_autoisf_steps_long_steps_60,
         defaultedBySM = true,
         dependency = BooleanKey.ApsAutoIsfStepsSportGuard,
+        visibility = AutoIsfVisibility.STEPS_BY_HAND,
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
     ),
     /** Steps in 180 minutes that start the long level of [BooleanKey.ApsAutoIsfStepsSportGuard]. */
@@ -455,6 +482,7 @@ enum class IntKey(
         summary = KeysStrings.pref_summary_autoisf_steps_long_steps_180,
         defaultedBySM = true,
         dependency = BooleanKey.ApsAutoIsfStepsSportGuard,
+        visibility = AutoIsfVisibility.STEPS_BY_HAND,
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
     ),
     /** Steps within one hour that count as "awake" for [BooleanKey.ApsAutoIsfStepsWakeGate]. */
