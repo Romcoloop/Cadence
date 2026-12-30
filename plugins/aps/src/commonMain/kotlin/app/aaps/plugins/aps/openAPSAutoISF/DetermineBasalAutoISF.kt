@@ -273,6 +273,7 @@ class DetermineBasalAutoISF(
             algorithm = APSResult.Algorithm.AUTO_ISF,
             runningDynamicIsf = autoIsfMode,
             timestamp = currentTime,
+            smbAllowed = false, // a run that ends early gives no SMB
             consoleLog = consoleLog,
             consoleError = consoleError
         )
@@ -526,6 +527,7 @@ class DetermineBasalAutoISF(
             insulinReq = 0.0,
             deliverAt = deliverAt, // The time at which the microbolus should be delivered
             sensitivityRatio = sensitivityRatio, // autosens ratio (fraction of normal basal)
+            smbAllowed = false, // decided below, a run that ends before that gives no SMB
             consoleLog = consoleLog,
             consoleError = consoleError,
             variable_sens = profile.variable_sens
@@ -980,6 +982,8 @@ class DetermineBasalAutoISF(
             rT.reason.append("maxDelta " + convert_bg(maxDelta) + " > " + 100 * maxDeltaPercentage + "% of BG " + convert_bg(bg) + ": SMB disabled; ")
             enableSMB = false
         }
+        // Only shown (see RT.smbAllowed). The same conditions as for the SMB itself below.
+        rT.smbAllowed = enableSMB && bg > threshold
 
         consoleError.add("BG projected to remain above ${convert_bg(min_bg)} for $minutesAboveMinBG minutes")
         if (minutesAboveThreshold < 240 || minutesAboveMinBG < 60) {
