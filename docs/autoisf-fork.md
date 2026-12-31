@@ -404,10 +404,13 @@ the target rules are in the section **SMB and sensitivity**. Nothing was removed
 
 | Slider | What it means | Left | Right |
 |---|---|---|---|
-| Rise | how hard the loop acts while glucose climbs | milder | harder |
+| Rise | how hard the loop acts while glucose climbs, and how big its SMBs can be | milder | harder |
 | Plateau | how hard the loop acts while glucose stays high | milder | harder |
 
-Each slider has nine steps, from −4 to +4. The middle (0) is the start.
+Each slider has nine steps, from −4 to +4. A new installation has both at 0.
+
+*Rise* is a scale for the kind of meal: step −4 for a meal with very few carbs, step 0 for a usual
+mixed meal, step +4 for a sweet meal.
 
 **The sliders on the AutoISF screen.** The same two sliders are also on the screen of the plugin
 (the first card, **Easy tuning**), so you do not have to go into the settings to move them. The
@@ -433,14 +436,29 @@ tuning off, the card says so and the sliders do nothing.
   fast rise, and *Plateau* to the left after lows or to the right after highs that came from the
   height of glucose. It is always one step. A step can be bigger or smaller than the change the
   analysis would suggest for the value itself, so look at the table below before you apply it.
+  The analysis does not yet suggest a step when lows come from the size of the SMBs, though *Rise*
+  changes that size.
 
 **The table.** Slider *Rise*:
 
 | Step | −4 | −3 | −2 | −1 | 0 | +1 | +2 | +3 | +4 |
 |---|---|---|---|---|---|---|---|---|---|
-| bgAccel_ISF_weight | 0.05 | 0.08 | 0.10 | 0.12 | 0.15 | 0.19 | 0.22 | 0.26 | 0.40 |
-| pp_ISF_weight | 0.010 | 0.015 | 0.020 | 0.025 | 0.030 | 0.035 | 0.040 | 0.050 | 0.060 |
-| bgBrake_ISF_weight | 0.12 | 0.12 | 0.11 | 0.11 | 0.10 | 0.10 | 0.09 | 0.09 | 0.08 |
+| bgAccel_ISF_weight | 0.05 | 0.07 | 0.09 | 0.12 | 0.15 | 0.19 | 0.24 | 0.31 | 0.40 |
+| pp_ISF_weight | 0.010 | 0.015 | 0.020 | 0.025 | 0.030 | 0.040 | 0.050 | 0.070 | 0.090 |
+| autoISF_max | 1.4 | 1.4 | 1.4 | 1.4 | 1.4 | 1.45 | 1.5 | 1.55 | 1.6 |
+| smb_delivery_ratio_max | 0.50 | 0.58 | 0.65 | 0.73 | 0.80 | 0.80 | 0.80 | 0.80 | 0.80 |
+| smb_max_range_extension | 1.0 | 1.5 | 2.0 | 2.5 | 3.0 | 3.5 | 4.0 | 4.5 | 5.0 |
+| one SMB at most, in minutes of basal | 30 | 45 | 60 | 75 | 90 | 105 | 120 | 135 | 150 |
+
+The last row is for the AAPS settings **Max minutes of basal to limit SMB** and **UAM max minutes of
+basal to limit SMB** at 30, their default. Easy tuning does not change these two settings. With 60
+in them, every number of the last row is twice as big.
+
+- `autoISF_max` is the limit of every factor, also of the one *Plateau* moves.
+- `smb_delivery_ratio_max` is the share of the insulin needed that one SMB gives, from 0.2 mmol/l
+  above target on.
+- Step −4 has the SMB part of plain AAPS. Step +4 has the values of the author's own full settings,
+  with a higher weight for the acceleration.
 
 Slider *Plateau*:
 
@@ -451,31 +469,40 @@ Slider *Plateau*:
 *Plateau* moves only the weight for the height of glucose. It starts to act about 1.1 mmol/l
 (20 mg/dl) above target. With glucose 2.8 mmol/l (50 mg/dl) above target it makes ISF 8 % stronger
 at step −4, 15 % at step 0 and 30 % at step +4. A step above 0 is twice as big as a step below 0.
-The factor never goes above the limit `autoISF_max` (40 %): step +2 reaches the limit about
-4.7 mmol/l (85 mg/dl) above target, step +4 about 3.3 mmol/l (60 mg/dl) above target.
+The factor never goes above the limit `autoISF_max`, and the slider *Rise* sets that limit. Up to
+step 0 of *Rise* the limit is 40 %: *Plateau* +2 reaches it about 4.7 mmol/l (85 mg/dl) above
+target, *Plateau* +4 about 3.3 mmol/l (60 mg/dl) above target. At step +4 of *Rise* the limit is
+60 %, and *Plateau* +4 goes up to 56 %, from about 5 mmol/l (90 mg/dl) above target.
 
 Fixed, no slider changes them:
 
 | Setting | Value | Note |
 |---|---|---|
-| autoISF_max | 1.4 | the limit of every factor |
 | autoISF_min | 0.7 | |
+| bgBrake_ISF_weight | 0.10 | the brake when the rise slows down; no slider makes it weaker |
 | lower_ISFrange_weight | 0.3 | |
 | dura_ISF_weight | 0.05 | how long a plateau lasts; not on the slider, because on a plateau the height of glucose nearly always decides |
 | Blended BG ISF weight | 0.0 | off |
 | iob_threshold_percent | 80 % | works only with *SMB on even target* on, as always |
 | smb_delivery_ratio_min | 0.5 | at target and below |
-| smb_delivery_ratio_max | 0.8 | from 0.2 mmol/l above target |
-| smb_delivery_ratio_bg_range | 0.2 mmol/l | |
-| smb_max_range_extension | 2 | an SMB of up to 2 × 30 min of basal |
+| smb_delivery_ratio_bg_range | 0.2 mmol/l | from there on the share of the slider *Rise* applies |
 
 **Read this before you use it:**
 
-- The numbers are a careful start. Nobody has tested them as a dosing for you. Start at 0 / 0, move
-  one slider one step at a time, and watch a few days.
-- "Milder" means a milder change of ISF. The SMB part is fixed and it is **stronger than plain
-  AAPS at every step**: up to 80 % of the insulin needed in one SMB (AAPS: 50 %), and an SMB as big
-  as 60 minutes of basal (AAPS: 30 minutes).
+- The numbers are a start. Nobody has tested them as a dosing for you. If AutoISF is new to you,
+  start with *Rise* at −4 and *Plateau* at 0, move one slider one step at a time, and watch a few
+  days.
+- *Rise* changes the size of the SMBs. At step −4 the SMB part is the one of plain AAPS: half of
+  the insulin needed, and an SMB of at most 30 minutes of basal. **Step 0 is already stronger than
+  plain AAPS:** up to 80 % of the insulin needed in one SMB, and an SMB as big as 90 minutes of
+  basal. At step +4 one SMB can be as big as 150 minutes of basal.
+- The biggest SMB grows with your basal rate and with the two settings for the minutes. With a
+  basal rate of 1 U/h and the minutes at 30, one SMB at step +4 can be 2.5 U. With the minutes at
+  60 it can be 5 U. Check both settings before you switch easy tuning on.
+- A slider does not go back by itself. *Rise* at +4, left there after a sweet meal, is as strong at
+  the next, light meal.
+- Step +4 does not cover a big sweet meal alone. The loop still acts only after glucose rises. With
+  *SMB on even target* on, the SMBs stop while the insulin on board is above 80 % of your max IOB.
 - The switches of AutoISF (SMB, UAM, *SMB on even target*, the step rules, ...) stay as you set
   them. Easy tuning changes only the 15 numbers.
 

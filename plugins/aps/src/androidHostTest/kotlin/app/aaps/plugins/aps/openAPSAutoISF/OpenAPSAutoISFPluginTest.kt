@@ -117,8 +117,27 @@ class OpenAPSAutoISFPluginTest : TestBaseWithProfile() {
         assertThat(openAPSAutoISFPlugin.interpolate(230.0)).isWithin(1e-9).of(0.56)
         // the weights are used though the switch "Enable AutoISF weights" is off
         assertThat(openAPSAutoISFPlugin.autoIsfWeights).isTrue()
-        assertThat(openAPSAutoISFPlugin.smbMaxRangeExtension).isEqualTo(2.0)
+        // step 0 of "Rise": one SMB of up to three times the set minutes of basal
+        assertThat(openAPSAutoISFPlugin.smbMaxRangeExtension).isEqualTo(3.0)
         assertThat(openAPSAutoISFPlugin.iobThresholdPercent).isEqualTo(80)
+    }
+
+    @Test
+    fun `the slider Rise also moves the SMB share and the size of one SMB`() {
+        whenever(preferences.get(BooleanKey.ApsAutoIsfEasyMode)).thenReturn(true)
+        whenever(preferences.get(IntKey.ApsAutoIsfEasyPlateau)).thenReturn(0)
+
+        // Step -4, a meal with very few carbs: the SMB part of plain AAPS.
+        whenever(preferences.get(IntKey.ApsAutoIsfEasyRise)).thenReturn(-4)
+        assertThat(openAPSAutoISFPlugin.determine_varSMBratio(90, 90.0, "AAPS")).isEqualTo(0.5)
+        assertThat(openAPSAutoISFPlugin.determine_varSMBratio(180, 90.0, "AAPS")).isEqualTo(0.5)
+        assertThat(openAPSAutoISFPlugin.smbMaxRangeExtension).isEqualTo(1.0)
+
+        // Step +4, a sweet meal: the biggest share and the biggest SMB.
+        whenever(preferences.get(IntKey.ApsAutoIsfEasyRise)).thenReturn(4)
+        assertThat(openAPSAutoISFPlugin.determine_varSMBratio(90, 90.0, "AAPS")).isEqualTo(0.5)
+        assertThat(openAPSAutoISFPlugin.determine_varSMBratio(180, 90.0, "AAPS")).isEqualTo(0.8)
+        assertThat(openAPSAutoISFPlugin.smbMaxRangeExtension).isEqualTo(5.0)
     }
 
     @Test

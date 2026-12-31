@@ -403,10 +403,13 @@ autosens a pravidlá cieľa sú v sekcii **SMB and sensitivity**. Nič sa neodst
 
 | Posuvník | Čo znamená | Vľavo | Vpravo |
 |---|---|---|---|
-| Rise (vzostup) | ako tvrdo loop zasiahne, keď glykémia stúpa | miernejšie | tvrdšie |
+| Rise (vzostup) | ako tvrdo loop zasiahne, keď glykémia stúpa, a aké veľké môžu byť jeho SMB | miernejšie | tvrdšie |
 | Plateau (plató) | ako tvrdo loop zasiahne, keď glykémia ostáva vysoko | miernejšie | tvrdšie |
 
-Každý posuvník má deväť polôh, od −4 do +4. Stred (0) je štart.
+Každý posuvník má deväť polôh, od −4 do +4. Nová inštalácia má oba na 0.
+
+*Rise* je stupnica typu jedla: poloha −4 pre jedlo s veľmi malým množstvom sacharidov, poloha 0 pre
+bežné zmiešané jedlo, poloha +4 pre sladké jedlo.
 
 **Posuvníky na obrazovke AutoISF.** Tie isté dva posuvníky sú aj na obrazovke pluginu (prvá karta
 **Easy tuning**), takže na ich posunutie nemusíš ísť do nastavení. Nadpis karty hovorí, kde stoja:
@@ -430,15 +433,29 @@ a loop ju použije pri najbližšom behu. Posuvník ostáva tam, kam si ho dal, 
   doprava“, s tlačidlom **Apply**. *Rise* posúva doľava po poklesoch, ktoré prišli po rýchlom raste,
   *Plateau* doľava po poklesoch alebo doprava po vysokých glykémiách, ktoré vyšli z výšky glykémie.
   Vždy je to jeden krok. Krok môže byť väčší alebo menší než zmena, ktorú by analýza navrhla pre
-  samotnú hodnotu, preto si pred použitím pozri tabuľku nižšie.
+  samotnú hodnotu, preto si pred použitím pozri tabuľku nižšie. Analýza zatiaľ nenavrhuje krok,
+  keď poklesy vychádzajú z veľkosti SMB, hoci *Rise* túto veľkosť mení.
 
 **Tabuľka.** Posuvník *Rise*:
 
 | Poloha | −4 | −3 | −2 | −1 | 0 | +1 | +2 | +3 | +4 |
 |---|---|---|---|---|---|---|---|---|---|
-| bgAccel_ISF_weight | 0,05 | 0,08 | 0,10 | 0,12 | 0,15 | 0,19 | 0,22 | 0,26 | 0,40 |
-| pp_ISF_weight | 0,010 | 0,015 | 0,020 | 0,025 | 0,030 | 0,035 | 0,040 | 0,050 | 0,060 |
-| bgBrake_ISF_weight | 0,12 | 0,12 | 0,11 | 0,11 | 0,10 | 0,10 | 0,09 | 0,09 | 0,08 |
+| bgAccel_ISF_weight | 0,05 | 0,07 | 0,09 | 0,12 | 0,15 | 0,19 | 0,24 | 0,31 | 0,40 |
+| pp_ISF_weight | 0,010 | 0,015 | 0,020 | 0,025 | 0,030 | 0,040 | 0,050 | 0,070 | 0,090 |
+| autoISF_max | 1,4 | 1,4 | 1,4 | 1,4 | 1,4 | 1,45 | 1,5 | 1,55 | 1,6 |
+| smb_delivery_ratio_max | 0,50 | 0,58 | 0,65 | 0,73 | 0,80 | 0,80 | 0,80 | 0,80 | 0,80 |
+| smb_max_range_extension | 1,0 | 1,5 | 2,0 | 2,5 | 3,0 | 3,5 | 4,0 | 4,5 | 5,0 |
+| jedno SMB najviac, v minútach bazálu | 30 | 45 | 60 | 75 | 90 | 105 | 120 | 135 | 150 |
+
+Posledný riadok platí pre nastavenia AAPS **Max minutes of basal to limit SMB** a **UAM max minutes
+of basal to limit SMB** na hodnote 30, čo je ich predvolená hodnota. Easy tuning tieto dve nastavenia
+nemení. S hodnotou 60 je každé číslo posledného riadku dvojnásobné.
+
+- `autoISF_max` je strop každého faktora, aj toho, ktorý mení *Plateau*.
+- `smb_delivery_ratio_max` je podiel potrebného inzulínu, ktorý dá jedno SMB, od 0,2 mmol/l nad
+  cieľom.
+- Poloha −4 má časť SMB ako bežný AAPS. Poloha +4 má hodnoty autorových vlastných plných nastavení,
+  s vyššou váhou zrýchlenia.
 
 Posuvník *Plateau*:
 
@@ -449,30 +466,38 @@ Posuvník *Plateau*:
 *Plateau* mení len váhu výšky glykémie. Začína pôsobiť asi 1,1 mmol/l nad cieľom. Pri glykémii
 2,8 mmol/l nad cieľom zosilní ISF o 8 % na polohe −4, o 15 % na polohe 0 a o 30 % na polohe +4.
 Krok nad polohou 0 je dvakrát väčší než krok pod ňou. Faktor nikdy neprekročí strop `autoISF_max`
-(40 %): poloha +2 naň narazí asi 4,7 mmol/l nad cieľom, poloha +4 asi 3,3 mmol/l nad cieľom.
+a ten určuje posuvník *Rise*. Do polohy 0 posuvníka *Rise* je strop 40 %: *Plateau* +2 naň narazí
+asi 4,7 mmol/l nad cieľom, *Plateau* +4 asi 3,3 mmol/l nad cieľom. Na polohe +4 posuvníka *Rise* je
+strop 60 % a *Plateau* +4 vystúpi najviac na 56 %, od asi 5 mmol/l nad cieľom.
 
 Pevné, žiadny posuvník ich nemení:
 
 | Nastavenie | Hodnota | Poznámka |
 |---|---|---|
-| autoISF_max | 1,4 | strop každého faktora |
 | autoISF_min | 0,7 | |
+| bgBrake_ISF_weight | 0,10 | brzda, keď sa rast spomaľuje; žiadny posuvník ju neoslabuje |
 | lower_ISFrange_weight | 0,3 | |
 | dura_ISF_weight | 0,05 | dĺžka plató; nie je na posuvníku, lebo pri plató skoro vždy rozhoduje výška glykémie |
 | Blended BG ISF weight | 0,0 | vypnuté |
 | iob_threshold_percent | 80 % | účinkuje len so zapnutým *SMB pri párnom cieli*, ako vždy |
 | smb_delivery_ratio_min | 0,5 | na cieli a pod ním |
-| smb_delivery_ratio_max | 0,8 | od 0,2 mmol/l nad cieľom |
-| smb_delivery_ratio_bg_range | 0,2 mmol/l | |
-| smb_max_range_extension | 2 | SMB najviac 2 × 30 min bazálu |
+| smb_delivery_ratio_bg_range | 0,2 mmol/l | odtiaľ vyššie platí podiel z posuvníka *Rise* |
 
 **Prečítaj si pred použitím:**
 
-- Čísla sú opatrný štart. Nikto ich neoveril ako dávkovanie pre teba. Začni na 0 / 0, posúvaj jeden
-  posuvník o jednu polohu a sleduj pár dní.
-- „Miernejšie“ znamená miernejšiu zmenu ISF. Časť SMB je pevná a je **ostrejšia než bežný AAPS pri
-  každej polohe**: až 80 % potrebného inzulínu v jednom SMB (AAPS: 50 %) a SMB veľký až ako
-  60 minút bazálu (AAPS: 30 minút).
+- Čísla sú štart. Nikto ich neoveril ako dávkovanie pre teba. Ak je pre teba AutoISF nový, začni
+  s *Rise* na −4 a *Plateau* na 0, posúvaj jeden posuvník o jednu polohu a sleduj pár dní.
+- *Rise* mení veľkosť SMB. Na polohe −4 je časť SMB ako v bežnom AAPS: polovica potrebného inzulínu
+  a SMB najviac ako 30 minút bazálu. **Už poloha 0 je ostrejšia než bežný AAPS:** až 80 % potrebného
+  inzulínu v jednom SMB a SMB veľké až ako 90 minút bazálu. Na polohe +4 môže byť jedno SMB veľké
+  až ako 150 minút bazálu.
+- Najväčšie SMB rastie s tvojím bazálom a s dvoma nastaveniami minút. Pri bazále 1 U/h a minútach
+  na 30 môže byť jedno SMB na polohe +4 až 2,5 U. Pri minútach na 60 až 5 U. Obe nastavenia si
+  skontroluj skôr, než Easy tuning zapneš.
+- Posuvník sa sám nevracia. *Rise* na +4, zabudnutý po sladkom jedle, je rovnako silný aj pri
+  ďalšom, ľahkom jedle.
+- Ani poloha +4 sama nepokryje veľké sladké jedlo. Loop stále reaguje až na rast glykémie. So
+  zapnutým *SMB pri párnom cieli* sa SMB zastavia, kým je aktívny inzulín nad 80 % tvojho max IOB.
 - Prepínače AutoISF (SMB, UAM, *SMB pri párnom cieli*, pravidlá krokov, ...) ostávajú, ako si ich
   nastavil. Easy tuning mení len tých 15 čísel.
 

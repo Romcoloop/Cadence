@@ -63,7 +63,8 @@ class AutoIsfEasyAdviceTest {
     }
 
     @Test
-    fun aValueNoSliderMovesGivesNothing() {
+    fun aLimitOrAnSmbValueGivesNoStep() {
+        // "Rise" moves these three too, but the analysis follows only the weight of each slider
         val others = listOf(
             AutoIsfSuggestion(AutoIsfParam.AutoIsfMax, 1.4, 1.3, AutoIsfSuggestionReason.LowsAfterMaxLimitedSmb, 3, 4),
             AutoIsfSuggestion(AutoIsfParam.SmbRatioMax, 0.8, 0.7, AutoIsfSuggestionReason.LowsAfterMaxRatioSmb, 3, 4),

@@ -34,8 +34,12 @@ data class AutoIsfEasyStep(
  * for a setting would do nothing. What the user can move is a slider. A suggestion for the value
  * a slider stands for becomes "one step to the left" when the analyzer wants less of it, and "one
  * step to the right" when it wants more. It is always one step, however big the change the
- * analyzer had in mind. A suggestion for a value no slider moves (the limits, the SMB delivery
- * values) gives nothing here.
+ * analyzer had in mind.
+ *
+ * A suggestion for any other value gives nothing here. That is so for the fixed values, and also
+ * for the limit `autoISF_max`, the upper SMB share and the size of one SMB. "Rise" moves these
+ * three as well, but one step of it changes its weights at the same time, so the analysis does not
+ * turn such a suggestion into a step.
  */
 object AutoIsfEasyAdvice {
 
