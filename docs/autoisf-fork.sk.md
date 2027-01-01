@@ -1,7 +1,7 @@
 # AutoISF fork: blended BG, ladiaca karta a Easy tuning
 
-Cadence, zostavenie AndroidAPS (github.com/Romcoloop/Cadence), mení plugin **OpenAPS AutoISF** na piatich
-miestach. Všetko ostatné je upstream AndroidAPS.
+Cadence, zostavenie AndroidAPS (github.com/Romcoloop/Cadence), mení plugin **OpenAPS AutoISF** na šiestich
+miestach a lištu QuickLaunch na jednom (kapitola 8.1). Všetko ostatné je upstream AndroidAPS.
 
 **Nová inštalácia?** Auto ISF nebeží, kým nespravíš tri kroky z časti
 [Prvé spustenie](#prvé-spustenie).
@@ -13,6 +13,7 @@ miestach. Všetko ostatné je upstream AndroidAPS.
 | 3. Kroky a aktivita | AutoISF settings → Steps and activity | všetky prepínače vypnuté = ako upstream |
 | 4. SMB vždy s akýmkoľvek senzorom | AutoISF settings → SMB always with any sensor | prepínač vypnutý = ako upstream |
 | 5. Easy tuning: dva posuvníky namiesto 15 čísel | nastavenia pluginu AutoISF → Easy tuning | prepínač vypnutý = platí plné nastavenie |
+| 6. Meal buttons: tlačidlo QuickWizard nastaví na čas aj dva posuvníky | karta na obrazovke pluginu AutoISF | žiadne tlačidlo zapnuté = ako predtým |
 
 Všetko je vo vetve `main`. **Inštaluj buildy z `main`.**
 Build: GitHub Actions workflow „AutoISF APK“ (APK pre telefón aj hodinky; `runTests = true` najprv
@@ -23,6 +24,8 @@ spustí unit testy modulu APS).
 > tlačidlom „Použiť“ v karte analýzy po potvrdení. Je jedna výnimka a tá sama dávkovanie nemení:
 > telefónu, ktorý pravidlá krokov už používal, appka uloží, ktorá forma nastavenia krokov platí,
 > a zapne **Activity protection** pre deň, keď si vyberieš krátku formu (kapitola 6).
+> Ani meal button (kapitola 8.1) nezapisuje žiadne nastavenie. Na nastavený čas po jeho použití
+> loop berie dve polohy, ktoré si tomu tlačidlu dal ty.
 > Ide o dávkovanie inzulínu. Meň jednu hodnotu naraz, po malých krokoch, a konzultuj so svojím
 > diabetologickým tímom.
 
@@ -504,3 +507,74 @@ Pevné, žiadny posuvník ich nemení:
 Pre vývojárov: `AutoIsfEasy.kt` (tabuľka), `AutoIsfValues.kt` (jediné miesto, ktoré číta 15 čísel:
 tabuľka alebo nastavenia), kľúče `autoISF_easy_mode`, `autoISF_easy_rise`, `autoISF_easy_plateau`,
 pravidlo `AutoIsfVisibility.FULL_SETTINGS` v `core/keys`, ktoré skrýva plné nastavenia.
+
+### 8.1 Meal buttons (tlačidlá jedla)
+
+Loop bez ohláseného jedla zasiahne až po raste glykémie, takže jeho inzulín prichádza neskoro. Meal
+button povie loopu o jedle jedným ťuknutím. Spraví dve veci:
+
+1. Podá bolus pevnej veľkosti.
+2. Na nastavený čas loop používa polohy *Rise* a *Plateau*, ktoré si dal tomuto tlačidlu. Polohy
+   posuvníkov v tom čase nepoužíva.
+
+Meal button je **tlačidlo QuickWizard z AAPS**. Bolus podáva AAPS, so svojím bežným potvrdením a so
+svojimi bežnými limitmi. Cadence pridáva len tie dve polohy. Nepočíta žiadnu dávku a žiadnu dávku
+nepodáva. Meal buttons fungujú len so zapnutým Easy tuningom. Keď nie je zapnuté žiadne tlačidlo,
+všetko je ako predtým.
+
+**Nastavíš to raz:**
+
+1. V AAPS otvor **Manage → QuickWizard**. Sprav jedno tlačidlo pre každú veľkosť jedla, napríklad
+   *Malá*, *Veľká* a *Väčšia*. Vyber režim **Insulin** a nastav jednotky.
+2. Daj tlačidlá na lištu hlavnej obrazovky: **Configure QuickLaunch**, skupina *Quick Wizard*.
+3. Otvor obrazovku AutoISF, kartu **Meal buttons**. Karta ukáže všetky tvoje tlačidlá QuickWizard.
+   Tlačidlo zapni a nastav mu dve polohy, *Rise* a *Plateau*. Tlačidlo začína s polohami
+   posuvníkov, takže samotné zapnutie nič nezmení.
+4. Na tej istej karte nastav **Keep the steps for**: 30 až 240 minút, na začiatku 120. Čas je
+   rovnaký pre všetky tlačidlá.
+
+**Použitie:** ťukni na tlačidlo, prečítaj si dávku a potvrď OK. Od tej chvíle loop používa polohy
+tlačidla. Posuvníky sa nepohnú. Nadpis karty *Easy tuning* hovorí napríklad *Meal button Veľká:
+Rise +4, Plateau +2* a poznámka hovorí, dokedy. V logu je riadok, ktorý začína
+`AutoISF meal button in force until 13:45`. Počíta sa aj použitie z hodiniek.
+
+**Polohy tlačidla skončia a znova platia posuvníky:**
+
+- keď uplynie nastavený čas,
+- keď ťukneš na **End now** na karte *Easy tuning*,
+- keď posuvník dostane novú polohu, na karte alebo v nastaveniach,
+- keď Easy tuning vypneš.
+
+Ak použiješ druhé tlačidlo, kým platí prvé, platí to, ktoré si použil naposledy.
+
+**Tlačidlo na lište.** V AAPS majú všetky inzulínové tlačidlá QuickWizard rovnakú ikonu. V Cadence
+lišta ukazuje množstvo tlačidla QuickWizard ako číslo a pod ním názov tlačidla. Inzulínové tlačidlo
+ukazuje svoje jednotky. Sacharidové tlačidlo a tlačidlo Wizard ukazujú svoje gramy sacharidov. Číslo
+nemá jednotku. Dlhé podržanie ukáže názov a množstvo s jednotkou. Toto je jediná zmena mimo pluginu
+AutoISF. Je vždy zapnutá a nemení žiadnu dávku.
+
+**Prečítaj si pred použitím:**
+
+- Polohy platia od chvíle, keď potvrdíš OK. Platia aj vtedy, keď pumpa potom bolus nepodá. Ak bolus
+  zlyhá, ťukni na **End now** alebo podaj bolus znova.
+- Dávka je pevná dávka tlačidla. Neriadi sa tvojou glykémiou ani aktívnym inzulínom. Platí limit
+  bolusu z AAPS a potvrdenie ukazuje dávku po limite.
+- Bolus zvýši aktívny inzulín. So zapnutým *SMB pri párnom cieli* sa SMB zastavia, kým je aktívny
+  inzulín nad 80 % tvojho max IOB, nech sú polohy akékoľvek. Po veľkom boluse loop nejaký čas nemusí
+  dať žiadne SMB.
+- Vyššie polohy *Rise* robia SMB po boluse väčšie, pozri tabuľku vyššie. Začni s malou dávkou
+  a s polohami blízko polôh tvojich posuvníkov. Sleduj pár jedál, kým pôjdeš vyššie.
+- Hlavná obrazovka neukazuje, že meal button platí. Pozri si nadpis karty *Easy tuning*.
+- Nová hodnota **Keep the steps for** a nové polohy tlačidla platia hneď, aj pre tlačidlo, ktoré
+  práve platí.
+- Kým meal button platí, karta analýzy (kapitola 2) nenavrhuje krok posuvníka. Po jeho konci
+  analýza používa len behy po konci, ako po každej zmene hodnôt.
+- Export nastavení obsahuje aj nastavenia meal buttons.
+
+Pre vývojárov:
+
+- `mealButtons/MealButtons.kt`: pravidlá, textový formát nastavení a trieda, ktorej sa loop pýta.
+- `PreferencesMealButtonStore.kt`: číta tlačidlá QuickWizard a časy ich použitia z nastavení AAPS.
+  Nič tam nezapisuje.
+- `AutoIsfValues.mealHold` dáva polohy loopu. Kľúč je `autoISF_meal_buttons`.
+- Lišta: `QuickLaunchResolver.resolveTileText` a `ToolbarTextTile` v `QuickLaunchToolbar.kt`.

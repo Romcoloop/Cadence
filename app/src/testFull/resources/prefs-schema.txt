@@ -91,6 +91,7 @@ autoISF_easy_mode|BooleanKey|true
 autoISF_easy_plateau|IntKey|true
 autoISF_easy_rise|IntKey|true
 autoISF_max|DoubleKey|true
+autoISF_meal_buttons|StringNonKey|true
 autoISF_min|DoubleKey|true
 autoISF_steps_by_hand|BooleanKey|true
 autoISF_steps_effort_protection|BooleanKey|true

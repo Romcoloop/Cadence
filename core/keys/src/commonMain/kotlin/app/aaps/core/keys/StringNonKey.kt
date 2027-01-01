@@ -61,6 +61,13 @@ enum class StringNonKey(
      * so the timer survives a restart, published on the hot channel so clients show it, never exported.
      */
     EatReminder(key = "eat_reminder", defaultValue = "", exportable = false),
+    /**
+     * Cadence, AutoISF meal buttons. The text says which QuickWizard buttons also set the two steps
+     * of easy tuning, with the steps of each button. It also has the time the steps stay in force.
+     * The format is plain text, see `MealButtonCodec` of the APS plugin. It is a setting, so an
+     * export has it, together with the QuickWizard buttons it names ([QuickWizard]). It holds no dose.
+     */
+    ApsAutoIsfMealButtons(key = "autoISF_meal_buttons", defaultValue = ""),
 
     // Whole local profile list as one JSON document: {"lastChange": <ms>, "profiles": [ … ]}.
     // One key means one atomic apply and one last-writer-wins unit, which is what makes the profile

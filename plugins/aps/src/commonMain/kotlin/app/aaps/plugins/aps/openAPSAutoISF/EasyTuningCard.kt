@@ -29,18 +29,27 @@ import kotlin.math.roundToInt
  *
  * The card is open at first, because moving the sliders is what it is for. Closed, the title still
  * says where the sliders stand. It reads and writes the same settings as the settings screen.
+ *
+ * While a meal button is in force, the title and a note say so: the loop then uses the steps of
+ * that button. The sliders still show their own steps. A move of a slider ends the meal button.
+ *
+ * @param onEndMeal Ends the meal button in force.
+ * @param formatTime Gives a time of day for the note, for example "13:45".
  */
 @Composable
 fun EasyTuningCard(
     state: EasyTuningState,
     onStep: (AutoIsfEasySlider, Int) -> Unit,
-    onReset: () -> Unit
+    onReset: () -> Unit,
+    onEndMeal: () -> Unit,
+    formatTime: (Long) -> String
 ) {
     val open = remember { mutableStateOf(true) }
-    val title = if (state.on) {
-        stringResource(ApsStrings.autoisf_easy_title_steps, AutoIsfEasy.stepText(state.rise), AutoIsfEasy.stepText(state.plateau))
-    } else {
-        stringResource(ApsStrings.autoisf_easy_title_off)
+    val meal = state.meal
+    val title = when {
+        !state.on    -> stringResource(ApsStrings.autoisf_easy_title_off)
+        meal != null -> stringResource(ApsStrings.autoisf_easy_title_meal, meal.name, AutoIsfEasy.stepText(meal.rise), AutoIsfEasy.stepText(meal.plateau))
+        else         -> stringResource(ApsStrings.autoisf_easy_title_steps, AutoIsfEasy.stepText(state.rise), AutoIsfEasy.stepText(state.plateau))
     }
 
     AapsCard(modifier = Modifier.fillMaxWidth()) {
@@ -60,6 +69,18 @@ fun EasyTuningCard(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
+                }
+                if (meal != null) {
+                    Text(
+                        text = stringResource(ApsStrings.autoisf_easy_meal_info, formatTime(meal.until)),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        OutlinedButton(onClick = onEndMeal) {
+                            Text(stringResource(ApsStrings.autoisf_easy_meal_end))
+                        }
+                    }
                 }
                 EasySliderRow(
                     label = stringResource(ApsStrings.autoisf_easy_rise),
@@ -96,11 +117,14 @@ fun EasyTuningCard(
 /**
  * One slider with nine steps. While the finger is on it only the number on the screen follows; the
  * setting is written when the finger is lifted, so a drag across five steps is one change and not five.
+ *
+ * The card of the meal buttons uses the same slider for the steps of a button. It gives no [info],
+ * and then the row is short: the label, the step and the slider.
  */
 @Composable
-private fun EasySliderRow(
+internal fun EasySliderRow(
     label: String,
-    info: String,
+    info: String?,
     step: Int,
     enabled: Boolean,
     onChange: (Int) -> Unit
@@ -128,7 +152,9 @@ private fun EasySliderRow(
                 color = MaterialTheme.colorScheme.primary
             )
         }
-        Text(text = info, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (info != null) {
+            Text(text = info, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         Slider(
             value = drag.value,
             onValueChange = { drag.value = it },
@@ -143,17 +169,19 @@ private fun EasySliderRow(
             enabled = enabled,
             modifier = Modifier.fillMaxWidth()
         )
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(
-                text = stringResource(ApsStrings.autoisf_easy_milder),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                text = stringResource(ApsStrings.autoisf_easy_harder),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        if (info != null) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(
+                    text = stringResource(ApsStrings.autoisf_easy_milder),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = stringResource(ApsStrings.autoisf_easy_harder),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }

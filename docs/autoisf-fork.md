@@ -1,7 +1,7 @@
 # AutoISF fork: blended BG, the tuning card and easy tuning
 
 Cadence, a build of AndroidAPS (github.com/Romcoloop/Cadence), changes the **OpenAPS AutoISF** plugin in
-five places. Everything else is upstream AndroidAPS.
+six places, and the QuickLaunch toolbar in one (chapter 8.1). Everything else is upstream AndroidAPS.
 
 **New install?** Auto ISF does not run until you take the three steps in
 [First start](#first-start).
@@ -13,6 +13,7 @@ five places. Everything else is upstream AndroidAPS.
 | 3. Steps and activity | AutoISF settings → Steps and activity | all switches off = as upstream |
 | 4. SMB always with any sensor | AutoISF settings → SMB always with any sensor | switch off = as upstream |
 | 5. Easy tuning: two sliders instead of the 15 numbers | AutoISF plugin settings → Easy tuning | switch off = the full settings are used |
+| 6. Meal buttons: a QuickWizard button also sets the two sliders for a time | card on the AutoISF plugin screen | no button switched on = as before |
 
 All of it is in the branch `main`. **Install builds from `main`.**
 Build: GitHub Actions workflow "AutoISF APK" (phone and wear APK; `runTests = true` runs the APS unit
@@ -24,6 +25,8 @@ tests first).
 > one exception, and it changes no dosing by itself: for a phone that used the step rules before,
 > the app stores which form of the step settings is in use, and it turns **Activity protection** on
 > for the day you pick the short form (chapter 6).
+> A meal button (chapter 8.1) writes no setting either. For a set time after you use it, the loop
+> uses the two steps that you gave to that button.
 > This is insulin dosing. Change one value at a time, in small steps, and talk to your diabetes team.
 
 **Credits.** The AutoISF algorithm is ga-zelle's, as in upstream AAPS. The step rules of chapter 6
@@ -509,3 +512,78 @@ Fixed, no slider changes them:
 For developers: `AutoIsfEasy.kt` (the table), `AutoIsfValues.kt` (the one place that reads the 15
 numbers: table or settings), keys `autoISF_easy_mode`, `autoISF_easy_rise`, `autoISF_easy_plateau`,
 the rule `AutoIsfVisibility.FULL_SETTINGS` in `core/keys` that hides the full settings.
+
+### 8.1 Meal buttons
+
+A loop without announced meals acts only after glucose rises, so its insulin comes late. A meal
+button tells the loop about a meal with one tap. It does two things:
+
+1. It gives a bolus of a fixed size.
+2. For a set time, the loop uses the steps of *Rise* and *Plateau* that you gave to this button.
+   It does not use the steps of the sliders in that time.
+
+A meal button is a **QuickWizard button of AAPS**. AAPS gives the bolus, with its usual confirmation
+and its usual limits. Cadence adds only the two steps. It calculates no dose and gives no dose.
+Meal buttons work only while easy tuning is on. With no button switched on, everything is as before.
+
+**Set it one time:**
+
+1. In AAPS open **Manage → QuickWizard**. Make one button for each size of meal, for example
+   *Small*, *Large* and *Larger*. Select the mode **Insulin** and set the units.
+2. Put the buttons on the toolbar of the main screen: **Configure QuickLaunch**, group
+   *Quick Wizard*.
+3. Open the AutoISF screen, card **Meal buttons**. The card shows all your QuickWizard buttons.
+   Switch a button on and set its two steps, *Rise* and *Plateau*. A button starts with the steps
+   of the sliders, so the switch alone changes nothing.
+4. On the same card set **Keep the steps for**: 30 to 240 minutes, 120 at first. The time is the
+   same for all buttons.
+
+**Use:** tap the button, read the dose, and confirm with OK. From that moment the loop uses the
+steps of the button. The sliders do not move. The title of the card *Easy tuning* says, for
+example, *Meal button Large: Rise +4, Plateau +2*, and a note says until what time. The log has a
+line that starts with `AutoISF meal button in force until 13:45`. A use from the watch counts too.
+
+**The steps of the button end, and the sliders apply again:**
+
+- when the set time ends,
+- when you tap **End now** on the card *Easy tuning*,
+- when a slider gets a new step, on the card or in the settings,
+- when you switch easy tuning off.
+
+If you use a second button while the first is in force, the button used last counts.
+
+**The button on the toolbar.** In AAPS all insulin buttons of the QuickWizard have the same icon.
+In Cadence the toolbar shows the amount of a QuickWizard button as a number, and the name of the
+button under it. An insulin button shows its units. A carbs button and a wizard button show their
+grams of carbs. The number has no unit. A long press shows the name and the amount with its unit.
+This is the only change outside the AutoISF plugin. It is always on and it changes no dose.
+
+**Read this before you use it:**
+
+- The steps count from the moment you confirm with OK. They also count when the pump then fails
+  to give the bolus. If the bolus fails, tap **End now**, or give the bolus again.
+- The dose is the fixed dose of the button. It does not follow your glucose or your insulin on
+  board. The bolus limit of AAPS applies, and the confirmation shows the dose after the limit.
+- A bolus brings insulin on board. With *SMB on even target* on, the SMBs stop while the insulin
+  on board is above 80 % of your max IOB, whatever the steps are. After a large bolus the loop can
+  give no SMB for some time.
+- Higher steps of *Rise* make the SMBs after the bolus bigger, see the table above. Start with a
+  small dose and with steps near the steps of your sliders. Watch a few meals before you go higher.
+- The main screen does not show that a meal button is in force. Look at the title of the card
+  *Easy tuning*.
+- A new value of **Keep the steps for**, and new steps of a button, apply at once, also to the
+  button in force.
+- While a meal button is in force, the analysis card (chapter 2) suggests no step of a slider.
+  After it ends, the analysis uses only the runs after the end, as after each change of the
+  values.
+- An export of the settings has the settings of the meal buttons.
+
+For developers:
+
+- `mealButtons/MealButtons.kt`: the rules, the text format of the settings, and the class that the
+  loop asks.
+- `PreferencesMealButtonStore.kt`: it reads the QuickWizard buttons and their use times from the
+  preferences of AAPS. It writes nothing there.
+- `AutoIsfValues.mealHold` gives the steps to the loop. The key is `autoISF_meal_buttons`.
+- The toolbar: `QuickLaunchResolver.resolveTileText`, and `ToolbarTextTile` in
+  `QuickLaunchToolbar.kt`.

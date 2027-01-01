@@ -11,11 +11,17 @@ import app.aaps.core.interfaces.plugin.EnforcedState
 import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.DoubleKey
 import app.aaps.core.keys.IntKey
+import app.aaps.core.keys.StringNonKey
 import app.aaps.core.keys.UnitDoubleKey
+import app.aaps.core.objects.wizard.QuickWizardEntryData
 import app.aaps.plugins.aps.openAPSAutoISF.logAnalysis.AutoIsfLogAnalysis
+import app.aaps.plugins.aps.openAPSAutoISF.mealButtons.MealButtonCodec
+import app.aaps.plugins.aps.openAPSAutoISF.mealButtons.MealButtonSettings
+import app.aaps.plugins.aps.openAPSAutoISF.mealButtons.MealSteps
 import app.aaps.plugins.aps.openAPSAutoISF.steps.PhoneStepCounter
 import app.aaps.shared.tests.TestBaseWithProfile
 import com.google.common.truth.Truth.assertThat
+import kotlinx.serialization.json.buildJsonArray
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.Mock
@@ -149,6 +155,70 @@ class OpenAPSAutoISFPluginTest : TestBaseWithProfile() {
         assertThat(openAPSAutoISFPlugin.smbMaxRangeExtension).isEqualTo(5.0)
         assertThat(openAPSAutoISFPlugin.iobThresholdPercent).isEqualTo(90)
         assertThat(openAPSAutoISFPlugin.autoIsfWeights).isFalse()
+    }
+
+    /** The QuickWizard buttons as AAPS stores them: one insulin button with the id "meal". */
+    private fun quickWizardUsed(minutesAgo: Long): String =
+        buildJsonArray {
+            add(QuickWizardEntryData(guid = "meal", buttonText = "Large", mode = 1, insulin = 3.0, lastUsed = now - minutesAgo * 60_000L).toJsonObject())
+        }.toString()
+
+    private fun mealButtonWithSteps(rise: Int, plateau: Int): String =
+        MealButtonCodec.encode(MealButtonSettings(minutes = 120, steps = mapOf("meal" to MealSteps(on = true, rise = rise, plateau = plateau))))
+
+    @Test
+    fun `a meal button in force gives its steps and not the steps of the sliders`() {
+        whenever(preferences.get(BooleanKey.ApsAutoIsfEasyMode)).thenReturn(true)
+        whenever(preferences.get(IntKey.ApsAutoIsfEasyRise)).thenReturn(0)
+        whenever(preferences.get(IntKey.ApsAutoIsfEasyPlateau)).thenReturn(0)
+        whenever(preferences.get(StringNonKey.ApsAutoIsfMealButtons)).thenReturn(mealButtonWithSteps(rise = 4, plateau = 4))
+
+        // The button was used 10 minutes ago: step +4 of "Rise" and of "Plateau".
+        whenever(preferences.get(StringNonKey.QuickWizard)).thenReturn(quickWizardUsed(minutesAgo = 10))
+        assertThat(openAPSAutoISFPlugin.smbMaxRangeExtension).isEqualTo(5.0)
+        assertThat(openAPSAutoISFPlugin.determine_varSMBratio(180, 90.0, "AAPS")).isEqualTo(0.8)
+        // higher_ISFrange_weight is 0.8 at plateau +4, and the curve gives 0.7 at this point
+        assertThat(openAPSAutoISFPlugin.interpolate(230.0)).isWithin(1e-9).of(0.56)
+        // The values that no slider moves stay the same.
+        assertThat(openAPSAutoISFPlugin.iobThresholdPercent).isEqualTo(80)
+
+        // The set time ended: step 0 of the two sliders again.
+        whenever(preferences.get(StringNonKey.QuickWizard)).thenReturn(quickWizardUsed(minutesAgo = 120))
+        assertThat(openAPSAutoISFPlugin.smbMaxRangeExtension).isEqualTo(3.0)
+        // higher_ISFrange_weight is 0.4 at plateau 0
+        assertThat(openAPSAutoISFPlugin.interpolate(230.0)).isWithin(1e-9).of(0.28)
+    }
+
+    @Test
+    fun `a meal button can also make the loop milder than the sliders`() {
+        whenever(preferences.get(BooleanKey.ApsAutoIsfEasyMode)).thenReturn(true)
+        whenever(preferences.get(IntKey.ApsAutoIsfEasyRise)).thenReturn(4)
+        whenever(preferences.get(IntKey.ApsAutoIsfEasyPlateau)).thenReturn(0)
+        whenever(preferences.get(StringNonKey.ApsAutoIsfMealButtons)).thenReturn(mealButtonWithSteps(rise = -4, plateau = 0))
+        whenever(preferences.get(StringNonKey.QuickWizard)).thenReturn(quickWizardUsed(minutesAgo = 10))
+
+        assertThat(openAPSAutoISFPlugin.smbMaxRangeExtension).isEqualTo(1.0)
+    }
+
+    @Test
+    fun `a meal button does nothing while easy tuning is off`() {
+        whenever(preferences.get(BooleanKey.ApsAutoIsfEasyMode)).thenReturn(false)
+        whenever(preferences.get(DoubleKey.ApsAutoIsfSmbMaxRangeExtension)).thenReturn(2.0)
+        whenever(preferences.get(StringNonKey.ApsAutoIsfMealButtons)).thenReturn(mealButtonWithSteps(rise = 4, plateau = 4))
+        whenever(preferences.get(StringNonKey.QuickWizard)).thenReturn(quickWizardUsed(minutesAgo = 10))
+
+        assertThat(openAPSAutoISFPlugin.smbMaxRangeExtension).isEqualTo(2.0)
+    }
+
+    @Test
+    fun `a meal button that is switched off does nothing`() {
+        whenever(preferences.get(BooleanKey.ApsAutoIsfEasyMode)).thenReturn(true)
+        whenever(preferences.get(IntKey.ApsAutoIsfEasyRise)).thenReturn(0)
+        whenever(preferences.get(StringNonKey.ApsAutoIsfMealButtons))
+            .thenReturn(MealButtonCodec.encode(MealButtonSettings(steps = mapOf("meal" to MealSteps(on = false, rise = 4, plateau = 4)))))
+        whenever(preferences.get(StringNonKey.QuickWizard)).thenReturn(quickWizardUsed(minutesAgo = 10))
+
+        assertThat(openAPSAutoISFPlugin.smbMaxRangeExtension).isEqualTo(3.0)
     }
 
     @Test

@@ -9,6 +9,8 @@ import app.aaps.core.keys.interfaces.TextRef
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.plugins.aps.openAPSAutoISF.AutoIsfEasy
 import app.aaps.plugins.aps.openAPSAutoISF.AutoIsfValues
+import app.aaps.plugins.aps.openAPSAutoISF.mealButtons.MealButtons
+import app.aaps.plugins.aps.openAPSAutoISF.mealButtons.PreferencesMealButtonStore
 import dev.zacsweers.metro.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -47,7 +49,12 @@ data class AutoIsfLogAnalysisResult(
      */
     val easyTuning: Boolean = false,
     /** With easy tuning on: the sliders the analysis would move by one step. Empty with it off. */
-    val easySteps: List<AutoIsfEasyStep> = emptyList()
+    val easySteps: List<AutoIsfEasyStep> = emptyList(),
+    /**
+     * The name of the meal button in force now, or null. While a meal button is in force the loop
+     * does not use the steps of the sliders, so the analysis suggests no step.
+     */
+    val mealButton: String? = null
 )
 
 /** Result of [AutoIsfLogAnalysis.apply]. */
@@ -83,8 +90,8 @@ class AutoIsfLogAnalysis(
     val decimalFormatter: DecimalFormatter
 ) {
 
-    /** The numbers the loop uses: the settings, or the easy tuning table. */
-    private val settings = AutoIsfValues(preferences)
+    /** The numbers the loop uses: the settings, or the easy tuning table with the steps in force. */
+    private val settings = AutoIsfValues(preferences, MealButtons(PreferencesMealButtonStore(preferences) { dateUtil.now() }))
 
     /** False where there are no log files to read. Then the card must not be shown. */
     val available: Boolean get() = source.available
@@ -117,8 +124,14 @@ class AutoIsfLogAnalysis(
         val full = analyzer.analyze(inTime, from, current, MIN_HOURS_RECENT)
         val canSuggest = !valuesChanged && recent.used
         val report = if (easy || !canSuggest) full.copy(suggestions = emptyList()) else full
-        val easySteps = if (easy && canSuggest) AutoIsfEasyAdvice.steps(full.suggestions, settings.riseStep, settings.plateauStep) else emptyList()
-        return AutoIsfLogAnalysisResult(files, hours, recent, values(), report, valuesChanged = valuesChanged, easyTuning = easy, easySteps = easySteps)
+        val mealButton = settings.mealHold?.name
+        val easySteps =
+            if (easy && canSuggest && mealButton == null) AutoIsfEasyAdvice.steps(full.suggestions, settings.sliderRiseStep, settings.sliderPlateauStep)
+            else emptyList()
+        return AutoIsfLogAnalysisResult(
+            files, hours, recent, values(), report,
+            valuesChanged = valuesChanged, easyTuning = easy, easySteps = easySteps, mealButton = mealButton
+        )
     }
 
     /** All 15 numbers the loop uses now, in the order of the settings screens. */

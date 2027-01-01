@@ -63,6 +63,8 @@ import app.aaps.plugins.aps.events.EventOpenAPSUpdateGui
 import app.aaps.plugins.aps.events.EventResetOpenAPSGui
 import app.aaps.plugins.aps.keys.ApsIntentKey
 import app.aaps.plugins.aps.openAPSAutoISF.logAnalysis.AutoIsfLogAnalysis
+import app.aaps.plugins.aps.openAPSAutoISF.mealButtons.MealButtons
+import app.aaps.plugins.aps.openAPSAutoISF.mealButtons.PreferencesMealButtonStore
 import app.aaps.plugins.aps.openAPSAutoISF.steps.AutoIsfSteps
 import app.aaps.plugins.aps.openAPSAutoISF.steps.PhoneStepCounter
 import dev.zacsweers.metro.AppScope
@@ -74,6 +76,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -123,7 +128,8 @@ open class OpenAPSAutoISFPlugin(
                 rh = rh,
                 dateUtil = dateUtil,
                 logAnalysis = autoIsfLogAnalysis.takeIf { it.available },
-                easyTuning = EasyTuning(preferences).takeIf { config.APS }
+                easyTuning = EasyTuning(preferences, (plugin as OpenAPSAutoISFPlugin).mealButtons).takeIf { config.APS },
+                mealButtons = plugin.mealButtons.takeIf { config.APS }
             )
         }
         .icon(IcPluginOpenAPS)
@@ -149,8 +155,10 @@ open class OpenAPSAutoISFPlugin(
     private var consoleError = mutableListOf<String>()
     private var consoleLog = mutableListOf<String>()
     val autoIsfVersion = "3.0.1"
+    /** QuickWizard buttons that also set the two steps of easy tuning for a time, see [MealButtons]. */
+    internal val mealButtons = MealButtons(PreferencesMealButtonStore(preferences) { dateUtil.now() })
     /** The 15 AutoISF and SMB delivery numbers: the settings, or the easy tuning table, see [AutoIsfValues]. */
-    private val autoIsfValues = AutoIsfValues(preferences)
+    private val autoIsfValues = AutoIsfValues(preferences, mealButtons)
     val autoIsfWeights; get() = autoIsfValues.weightsOn
     /** Phone step counter, stored steps and the step rules, see [AutoIsfSteps]. */
     internal val steps = AutoIsfSteps(preferences, persistenceLayer, phoneStepCounter, aapsLogger) {
@@ -180,6 +188,23 @@ open class OpenAPSAutoISFPlugin(
                     aapsLogger.error(LTag.APS, "AutoISF steps tick failed", e)
                 }
                 delay(60_000L)
+            }
+        }
+        // A change of a slider, or of the switch of easy tuning, ends the meal button in force. The
+        // user who moves a slider expects the loop to use that step at once. Only where the loop runs.
+        if (config.APS) scope.launch {
+            merge(
+                preferences.observe(BooleanKey.ApsAutoIsfEasyMode).drop(1).map { },
+                preferences.observe(IntKey.ApsAutoIsfEasyRise).drop(1).map { },
+                preferences.observe(IntKey.ApsAutoIsfEasyPlateau).drop(1).map { }
+            ).collect {
+                try {
+                    mealButtons.endNow()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    aapsLogger.error(LTag.APS, "AutoISF meal buttons: end after a slider change failed", e)
+                }
             }
         }
     }
@@ -259,6 +284,16 @@ open class OpenAPSAutoISFPlugin(
         if (!hardLimits.checkHardLimits(ch.fromPump(pump.baseBasalRate), CoreUiStrings.current_basal_value, 0.01, hardLimits.maxBasal())) return@withContext
 
         // End of check, start gathering data
+
+        // A use time of a meal button that is ahead of the clock must never count, see MealButtons.dropFutureUse.
+        // A store that fails must not stop the loop.
+        try {
+            mealButtons.dropFutureUse()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            aapsLogger.error(LTag.APS, "AutoISF meal buttons: check of the use times failed", e)
+        }
 
         val autoIsfMode = usingDynamicIsf()  // preferences.get(BooleanKey.ApsUseAutoIsf)
         // The switch in force: a running scene can set it, the checkbox otherwise
@@ -605,9 +640,16 @@ open class OpenAPSAutoISFPlugin(
             autosensData.autosensResult
         } else autosensResult.sensResult = "autosens disabled"
 
-        // easy tuning: the values of this run come from the two sliders, see AutoIsfEasy
-        if (autoIsfValues.easy)
-            consoleError.add("AutoISF easy tuning: rise ${AutoIsfEasy.stepText(autoIsfValues.riseStep)}, plateau ${AutoIsfEasy.stepText(autoIsfValues.plateauStep)}")
+        // easy tuning: the values of this run come from the two sliders, see AutoIsfEasy. While a meal
+        // button is in force they come from its two steps, see MealButtons.
+        if (autoIsfValues.easy) {
+            val meal = autoIsfValues.mealHold
+            val rise = meal?.rise ?: autoIsfValues.sliderRiseStep
+            val plateau = meal?.plateau ?: autoIsfValues.sliderPlateauStep
+            consoleError.add("AutoISF easy tuning: rise ${AutoIsfEasy.stepText(rise)}, plateau ${AutoIsfEasy.stepText(plateau)}")
+            // Without the name of the button: the log analysis reads this log, and a name can be any text.
+            if (meal != null) consoleError.add("AutoISF meal button in force until ${dateUtil.timeString(meal.until)}: these are its steps, not the steps of the sliders")
+        }
         val dura05: Double = glucose_status.duraISFminutes
         val avg05: Double = glucose_status.duraISFaverage
         val maxISFReduction: Double = autoISF_max

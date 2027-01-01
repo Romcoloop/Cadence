@@ -169,6 +169,7 @@
     <string name="autoisf_log_parameters_now">Values in use now</string>
     <string name="autoisf_log_values_changed">The AutoISF settings stored now are not the ones the last loop run used, so no suggestion is made. Run the analysis again after the next loop run.</string>
     <string name="autoisf_log_easy_no_step">Easy tuning is on. Nothing in this time says that a slider should move.</string>
+    <string name="autoisf_log_meal_button" comment="%1$s=text of the QuickWizard button that is in force as a meal button now. Example: The meal button Lunch is in force now, so the loop does not use the sliders.">The meal button %1$s is in force now, so the loop does not use the sliders. The analysis suggests no step of a slider.</string>
     <string name="autoisf_log_easy_left" comment="A suggestion to move a slider of easy tuning one step to the left. %1$s=the step now, %2$s=the new step. Example: One step to the left (milder): +1 → 0">One step to the left (milder): %1$s → %2$s</string>
     <string name="autoisf_log_easy_right" comment="A suggestion to move a slider of easy tuning one step to the right. %1$s=the step now, %2$s=the new step. Example: One step to the right (harder): 0 → +1">One step to the right (harder): %1$s → %2$s</string>
     <string name="autoisf_log_easy_apply_confirm" comment="%1$s=name of the slider, %2$s=the step now, %3$s=the new step. Example: Move the slider Rise from +1 to 0?">Move the slider %1$s from %2$s to %3$s? The suggestion comes from a few hours only. The loop will use the new step at the next run.</string>
@@ -190,5 +191,16 @@
     <string name="autoisf_easy_harder">Harder</string>
     <string name="autoisf_easy_info">The loop uses a new step at its next run. A slider stays where you put it until you move it again. With Easy tuning switched off, the values of the full settings apply.</string>
     <string name="autoisf_easy_reset">Both to 0</string>
+    <string name="autoisf_easy_title_meal" comment="Title of the card with the two sliders while a meal button is in force. %1$s=text of the QuickWizard button, %2$s=its step of Rise, %3$s=its step of Plateau. Example: Meal button Lunch: Rise +4, Plateau +2">Meal button %1$s: Rise %2$s, Plateau %3$s</string>
+    <string name="autoisf_easy_meal_info" comment="%1$s=time of day when the meal button ends. Example: The loop uses the steps of this meal button until 13:45.">The loop uses the steps of this meal button until %1$s. Then the sliders apply again. If you move a slider, its step applies at once.</string>
+    <string name="autoisf_easy_meal_end" comment="Button that ends the meal button in force. The sliders apply again after it.">End now</string>
+
+    <!--    autoISF meal buttons card -->
+    <string name="autoisf_meal_title">Meal buttons</string>
+    <string name="autoisf_meal_info">A QuickWizard button can also set Rise and Plateau for a time. Switch a button on here and set its two steps. After you use that button, the loop uses its steps and not the steps of the sliders. When the time ends, the sliders apply again.</string>
+    <string name="autoisf_meal_easy_off">Easy tuning is off, so the meal buttons do nothing.</string>
+    <string name="autoisf_meal_minutes" comment="Label of a number of minutes. The steps of a meal button stay in force for this long after its use.">Keep the steps for</string>
+    <string name="autoisf_meal_none">There is no QuickWizard button. Make one in AAPS: open Manage, then QuickWizard.</string>
+    <string name="autoisf_meal_button_label" comment="One QuickWizard button in a list. %1$s=text of the button, %2$s=its insulin or its carbs with the unit. Example: Lunch (3.00 U)">%1$s (%2$s)</string>
 
 </resources>

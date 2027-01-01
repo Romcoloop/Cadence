@@ -1,5 +1,7 @@
 package app.aaps.ui.compose.quickLaunch
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -29,13 +31,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.aaps.core.interfaces.navigation.ElementType
 import app.aaps.core.ui.CoreUiStrings
 import app.aaps.core.ui.compose.AapsFloatingToolbar
 import app.aaps.core.ui.compose.AapsTheme
+import app.aaps.core.ui.compose.LimitFontScale
 import app.aaps.core.ui.compose.icons.IcBolus
 import app.aaps.core.ui.compose.icons.IcCarbs
 import app.aaps.core.ui.compose.icons.IcTtActivity
@@ -50,7 +57,12 @@ data class ResolvedQuickLaunchItem(
     val label: String,
     val icon: ImageVector,
     val enabled: Boolean = true,
-    val description: String? = null
+    val description: String? = null,
+    /**
+     * Cadence: a short text for the tile, in the place of the icon. It is the amount of a QuickWizard
+     * button. Null for every other action, and then the tile shows the icon.
+     */
+    val tileText: String? = null
 )
 
 /**
@@ -131,7 +143,9 @@ private fun ToolbarIconButton(
         },
         state = rememberTooltipState()
     ) {
-        IconButton(
+        val tileText = item.tileText
+        if (tileText != null) ToolbarTextTile(item, tileText, onActionClick)
+        else IconButton(
             onClick = { onActionClick(item.action) },
             enabled = item.enabled,
             modifier = Modifier
@@ -146,6 +160,59 @@ private fun ToolbarIconButton(
         }
     }
 }
+
+/**
+ * Cadence: a tile with text in the place of the icon. It shows the amount of a QuickWizard button
+ * in large digits, and the name of the button under the amount.
+ *
+ * All insulin buttons of the QuickWizard have the same icon. With icons only, the toolbar does not
+ * show which button gives a small dose and which button gives a large dose.
+ *
+ * The tile has the size of an icon button, so the number of tiles that fit does not change. The
+ * tile is not an `IconButton`, because an `IconButton` cuts its content to a circle. The ends of a
+ * long name would be outside that circle.
+ */
+@Composable
+private fun ToolbarTextTile(
+    item: ResolvedQuickLaunchItem,
+    amount: String,
+    onActionClick: (QuickLaunchAction) -> Unit
+) {
+    val disabled = MaterialTheme.colorScheme.onSurface.copy(alpha = DISABLED_ALPHA)
+    Column(
+        modifier = Modifier
+            .size(48.dp)
+            .clip(MaterialTheme.shapes.small)
+            .clickable(enabled = item.enabled, role = Role.Button) { onActionClick(item.action) }
+            .padding(horizontal = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        // The tile does not grow with the system font. So the text must not grow out of the tile.
+        LimitFontScale(TILE_MAX_FONT_SCALE) {
+            Text(
+                text = amount,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = if (item.enabled) resolveItemColor(item) else disabled,
+                maxLines = 1
+            )
+            Text(
+                text = item.label,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (item.enabled) MaterialTheme.colorScheme.onSurface else disabled,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+/** The two lines of text are 40 sp high. With this font scale they are 46 dp high, and the tile is 48 dp. */
+private const val TILE_MAX_FONT_SCALE = 1.15f
+
+/** The alpha of Material 3 for content that is not enabled. */
+private const val DISABLED_ALPHA = 0.38f
 
 @Composable
 private fun OverflowMenuButton(
