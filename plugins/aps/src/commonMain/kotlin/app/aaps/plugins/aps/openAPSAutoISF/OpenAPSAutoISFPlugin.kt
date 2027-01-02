@@ -2,11 +2,14 @@ package app.aaps.plugins.aps.openAPSAutoISF
 
 import app.aaps.core.data.aps.SMBDefaults
 import app.aaps.core.data.configuration.Constants
+import app.aaps.core.data.model.GlucoseRange
 import app.aaps.core.data.model.GlucoseUnit
 import app.aaps.core.data.model.getPassedDurationToTimeInMinutes
 import app.aaps.core.data.plugin.PluginType
+import app.aaps.core.data.time.SystemTimeZone
 import app.aaps.core.interfaces.InterfacesStrings
 import app.aaps.core.interfaces.aps.APS
+import app.aaps.core.interfaces.aps.SmbSwitch
 import app.aaps.core.interfaces.aps.APSResult
 import app.aaps.core.interfaces.aps.AutosensResult
 import app.aaps.core.interfaces.aps.CurrentTemp
@@ -37,16 +40,14 @@ import app.aaps.core.interfaces.rx.bus.RxBus
 import app.aaps.core.interfaces.rx.events.EventAPSCalculationFinished
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.interfaces.utils.HardLimits
+import app.aaps.core.interfaces.utils.MidnightTime
 import app.aaps.core.interfaces.utils.Round
 import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.DoubleKey
 import app.aaps.core.keys.IntKey
-import app.aaps.core.keys.StringKey
 import app.aaps.core.keys.UnitDoubleKey
-import app.aaps.core.keys.interfaces.PreferenceItem
 import app.aaps.core.keys.interfaces.Preferences
-import app.aaps.core.keys.interfaces.TextRef
-import app.aaps.core.keys.interfaces.withClick
+import app.aaps.core.keys.interfaces.withNote
 import app.aaps.core.objects.constraints.ConstraintObject
 import app.aaps.core.objects.extensions.convertedToAbsolute
 import app.aaps.core.objects.extensions.plannedRemainingMinutes
@@ -55,12 +56,16 @@ import app.aaps.core.objects.profile.ProfileSealed
 import app.aaps.core.ui.CoreUiStrings
 import app.aaps.core.ui.compose.icons.IcPluginOpenAPS
 import app.aaps.core.ui.compose.preference.PreferenceSubScreenDef
-import app.aaps.core.utils.MidnightUtils
 import app.aaps.plugins.aps.ApsStrings
+import app.aaps.plugins.aps.smbOffReason
+import app.aaps.plugins.aps.smbSceneNote
 import app.aaps.plugins.aps.events.EventOpenAPSUpdateGui
 import app.aaps.plugins.aps.events.EventResetOpenAPSGui
 import app.aaps.plugins.aps.keys.ApsIntentKey
 import app.aaps.plugins.aps.openAPSAutoISF.logAnalysis.AutoIsfLogAnalysis
+import app.aaps.plugins.aps.openAPSAutoISF.mealButtons.MealButtons
+import app.aaps.plugins.aps.openAPSAutoISF.mealButtons.PreferencesMealButtonStore
+import app.aaps.plugins.aps.openAPSAutoISF.mealButtons.UserEntryInsulinDialogBoluses
 import app.aaps.plugins.aps.openAPSAutoISF.steps.AutoIsfSteps
 import app.aaps.plugins.aps.openAPSAutoISF.steps.PhoneStepCounter
 import dev.zacsweers.metro.AppScope
@@ -72,6 +77,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -108,6 +116,7 @@ open class OpenAPSAutoISFPlugin(
     private val glucoseStatusCalculatorAutoIsf: GlucoseStatusCalculatorAutoIsf,
     private val apsResultProvider: () -> APSResult,
     private val ch: ConcentrationHelper,
+    private val smbSwitch: SmbSwitch,
     private val autoIsfLogAnalysis: AutoIsfLogAnalysis,
     private val phoneStepCounter: PhoneStepCounter
 ) : PluginBaseWithPreferences(
@@ -119,7 +128,9 @@ open class OpenAPSAutoISFPlugin(
                 rxBus = rxBus,
                 rh = rh,
                 dateUtil = dateUtil,
-                logAnalysis = autoIsfLogAnalysis.takeIf { it.available }
+                logAnalysis = autoIsfLogAnalysis.takeIf { it.available },
+                easyTuning = EasyTuning(preferences, (plugin as OpenAPSAutoISFPlugin).mealButtons).takeIf { config.APS },
+                mealButtons = plugin.mealButtons.takeIf { config.APS }
             )
         }
         .icon(IcPluginOpenAPS)
@@ -129,9 +140,10 @@ open class OpenAPSAutoISFPlugin(
         // repeated here - the enforcement below carries it, and a plugin forced off is hidden by
         // PluginBase.showInList.
         .showInList { config.APS || config.AAPSCLIENT }
-        // AutoISF is a development feature, so it cannot be turned on outside an engineering dev build -
-        // not even by an imported settings file. Forced off only; inside such a build it stays selectable.
-        .enforce(EnforcedState.Disabled) { !(config.isEngineeringMode() && config.isDev()) }
+        // AutoISF cannot be turned on without engineering mode - not even by an imported settings file.
+        // Forced off only; with engineering mode it stays selectable. AAPS also asks for a dev version
+        // here. Cadence does not: it is built around AutoISF and also follows AAPS release versions.
+        .enforce(EnforcedState.Disabled) { !config.isEngineeringMode() }
         .description(ApsStrings.description_auto_isf),
     ownPreferences = ApsIntentKey.entries,
     aapsLogger, rh, preferences, notificationManager
@@ -144,9 +156,14 @@ open class OpenAPSAutoISFPlugin(
     private var consoleError = mutableListOf<String>()
     private var consoleLog = mutableListOf<String>()
     val autoIsfVersion = "3.0.1"
-    val autoIsfWeights; get() = preferences.get(BooleanKey.ApsUseAutoIsfWeights)
-    /** Per slot values (weekday and weekend meals, night). Falls back to the global value, see [AutoIsfSlots]. */
-    private val slots = AutoIsfSlots(preferences) { Instant.fromEpochMilliseconds(dateUtil.now()).toLocalDateTime(TimeZone.currentSystemDefault()) }
+    /**
+     * QuickWizard buttons, and the Insulin dialog, that also set the two steps of easy tuning for a
+     * time, see [MealButtons].
+     */
+    internal val mealButtons = MealButtons(PreferencesMealButtonStore(preferences) { dateUtil.now() }, UserEntryInsulinDialogBoluses(persistenceLayer))
+    /** The 15 AutoISF and SMB delivery numbers: the settings, or the easy tuning table, see [AutoIsfValues]. */
+    private val autoIsfValues = AutoIsfValues(preferences, mealButtons)
+    val autoIsfWeights; get() = autoIsfValues.weightsOn
     /** Phone step counter, stored steps and the step rules, see [AutoIsfSteps]. */
     internal val steps = AutoIsfSteps(preferences, persistenceLayer, phoneStepCounter, aapsLogger) {
         val local = Instant.fromEpochMilliseconds(dateUtil.now()).toLocalDateTime(TimeZone.currentSystemDefault())
@@ -159,6 +176,9 @@ open class OpenAPSAutoISFPlugin(
 
     override suspend fun onStart() {
         super.onStart()
+        // A phone that used the single step rules before the short form came keeps them. Only where
+        // the loop runs: a client gets the switches from its master.
+        if (config.APS) steps.prepareForms()
         val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
         stepsScope = scope
         // Once a minute: start or stop the phone step counter after its switch, store the steps.
@@ -174,6 +194,23 @@ open class OpenAPSAutoISFPlugin(
                 delay(60_000L)
             }
         }
+        // A change of a slider, or of the switch of easy tuning, ends the meal button in force. The
+        // user who moves a slider expects the loop to use that step at once. Only where the loop runs.
+        if (config.APS) scope.launch {
+            merge(
+                preferences.observe(BooleanKey.ApsAutoIsfEasyMode).drop(1).map { },
+                preferences.observe(IntKey.ApsAutoIsfEasyRise).drop(1).map { },
+                preferences.observe(IntKey.ApsAutoIsfEasyPlateau).drop(1).map { }
+            ).collect {
+                try {
+                    mealButtons.endNow()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    aapsLogger.error(LTag.APS, "AutoISF meal buttons: end after a slider change failed", e)
+                }
+            }
+        }
     }
 
     override suspend fun onStop() {
@@ -182,24 +219,24 @@ open class OpenAPSAutoISFPlugin(
         steps.stop()
         super.onStop()
     }
-    private val autoISF_max; get() = slots.get(DoubleKey.ApsAutoIsfMax)
-    private val autoISF_min; get() = slots.get(DoubleKey.ApsAutoIsfMin)
-    private val bgAccel_ISF_weight; get() = slots.get(DoubleKey.ApsAutoIsfBgAccelWeight)
-    private val bgBrake_ISF_weight; get() = slots.get(DoubleKey.ApsAutoIsfBgBrakeWeight)
-    private val pp_ISF_weight; get() = slots.get(DoubleKey.ApsAutoIsfPpWeight)
-    private val bgBlend_ISF_weight; get() = slots.get(DoubleKey.ApsAutoIsfBgBlendWeight)
-    private val lower_ISFrange_weight; get() = slots.get(DoubleKey.ApsAutoIsfLowBgWeight)
-    private val higher_ISFrange_weight; get() = slots.get(DoubleKey.ApsAutoIsfHighBgWeight)
-    private val dura_ISF_weight; get() = slots.get(DoubleKey.ApsAutoIsfDuraWeight)
-    private val smb_delivery_ratio; get() = slots.get(DoubleKey.ApsAutoIsfSmbDeliveryRatio)
-    private val smb_delivery_ratio_min; get() = slots.get(DoubleKey.ApsAutoIsfSmbDeliveryRatioMin)
-    private val smb_delivery_ratio_max; get() = slots.get(DoubleKey.ApsAutoIsfSmbDeliveryRatioMax)
-    private val smb_delivery_ratio_bg_range_raw; get() = slots.get(DoubleKey.ApsAutoIsfSmbDeliveryRatioBgRange)
-    private val smb_delivery_ratio_bg_range
-        get() = if (smb_delivery_ratio_bg_range_raw < 10.0) smb_delivery_ratio_bg_range_raw * Constants.MMOLL_TO_MGDL else smb_delivery_ratio_bg_range_raw
-    val smbMaxRangeExtension; get() = slots.get(DoubleKey.ApsAutoIsfSmbMaxRangeExtension)
+    private val autoISF_max; get() = autoIsfValues.get(DoubleKey.ApsAutoIsfMax)
+    private val autoISF_min; get() = autoIsfValues.get(DoubleKey.ApsAutoIsfMin)
+    private val bgAccel_ISF_weight; get() = autoIsfValues.get(DoubleKey.ApsAutoIsfBgAccelWeight)
+    private val bgBrake_ISF_weight; get() = autoIsfValues.get(DoubleKey.ApsAutoIsfBgBrakeWeight)
+    private val pp_ISF_weight; get() = autoIsfValues.get(DoubleKey.ApsAutoIsfPpWeight)
+    private val bgBlend_ISF_weight; get() = autoIsfValues.get(DoubleKey.ApsAutoIsfBgBlendWeight)
+    private val lower_ISFrange_weight; get() = autoIsfValues.get(DoubleKey.ApsAutoIsfLowBgWeight)
+    private val higher_ISFrange_weight; get() = autoIsfValues.get(DoubleKey.ApsAutoIsfHighBgWeight)
+    private val dura_ISF_weight; get() = autoIsfValues.get(DoubleKey.ApsAutoIsfDuraWeight)
+    private val smb_delivery_ratio; get() = autoIsfValues.get(DoubleKey.ApsAutoIsfSmbDeliveryRatio)
+    private val smb_delivery_ratio_min; get() = autoIsfValues.get(DoubleKey.ApsAutoIsfSmbDeliveryRatioMin)
+    private val smb_delivery_ratio_max; get() = autoIsfValues.get(DoubleKey.ApsAutoIsfSmbDeliveryRatioMax)
+    private val smb_delivery_ratio_bg_range_raw; get() = autoIsfValues.get(DoubleKey.ApsAutoIsfSmbDeliveryRatioBgRange)
+    // In mg/dL. The stored number is below 10 for mmol/L, see GlucoseRange.
+    private val smb_delivery_ratio_bg_range; get() = GlucoseRange.toMgdl(smb_delivery_ratio_bg_range_raw)
+    val smbMaxRangeExtension; get() = autoIsfValues.get(DoubleKey.ApsAutoIsfSmbMaxRangeExtension)
     private val enableSMB_EvenOn_OddOff_always; get() = preferences.get(BooleanKey.ApsAutoIsfSmbOnEvenTarget) // for profile target
-    val iobThresholdPercent; get() = slots.get(IntKey.ApsAutoIsfIobThPercent)
+    val iobThresholdPercent; get() = autoIsfValues.get(IntKey.ApsAutoIsfIobThPercent)
     private val exerciseMode; get() = SMBDefaults.exercise_mode
     private val highTemptargetRaisesSensitivity; get() = preferences.get(BooleanKey.ApsAutoIsfHighTtRaisesSens)
     val normalTarget = Constants.NORMAL_TARGET_MGDL
@@ -241,7 +278,7 @@ open class OpenAPSAutoISFPlugin(
 
         if (!hardLimits.checkHardLimits(profile.iCfg.dia, InterfacesStrings.profile_dia, hardLimits.diaRange())) return@withContext
         if (!hardLimits.checkHardLimits(
-                profile.getIcTimeFromMidnight(MidnightUtils.secondsFromMidnight()),
+                profile.getIcTimeFromMidnight(MidnightTime.secondsFromMidnight(SystemTimeZone.current())),
                 InterfacesStrings.profile_carbs_ratio_value,
                 hardLimits.icRange()
             )
@@ -252,8 +289,21 @@ open class OpenAPSAutoISFPlugin(
 
         // End of check, start gathering data
 
+        // A bolus from the Insulin dialog is in the database, so read it before the values of this run, see
+        // MealButtons.refresh. A use time that is ahead of the clock must never count, see MealButtons.dropFutureUse.
+        // A store that fails must not stop the loop.
+        try {
+            if (!mealButtons.refresh()) aapsLogger.error(LTag.APS, "AutoISF meal buttons: read of the boluses of the Insulin dialog failed")
+            mealButtons.dropFutureUse()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            aapsLogger.error(LTag.APS, "AutoISF meal buttons: check of the use times failed", e)
+        }
+
         val autoIsfMode = usingDynamicIsf()  // preferences.get(BooleanKey.ApsUseAutoIsf)
-        val smbEnabled = preferences.get(BooleanKey.ApsUseSmb)
+        // The switch in force: a running scene can set it, the checkbox otherwise
+        val smbEnabled = smbSwitch.inForce().isOn
         val advancedFiltering = constraintsChecker.isAdvancedFilteringEnabled().also { inputConstraints.copyReasons(it) }.value()
 
         val now = dateUtil.now()
@@ -274,8 +324,6 @@ open class OpenAPSAutoISFPlugin(
             targetBg = hardLimits.verifyHardLimits(tempTarget.target(), CoreUiStrings.temp_target_value, HardLimits.LIMIT_TEMP_TARGET_BG)
         }
 
-        // fix the meal slot for this run, so every value below comes from the same slot
-        slots.beginRun()
         var autosensResult = AutosensResult()
         var variableSensitivity = profile.getProfileIsfMgdl()
         val sens = profile.getIsfMgdl("OpenAPSAutoISFPlugin")
@@ -354,7 +402,7 @@ open class OpenAPSAutoISFPlugin(
             smb_delivery_ratio = smb_delivery_ratio,
             smb_delivery_ratio_min = smb_delivery_ratio_min,
             smb_delivery_ratio_max = smb_delivery_ratio_max,
-            smb_delivery_ratio_bg_range = smb_delivery_ratio_bg_range_raw,   //smb_delivery_ratio_bg_range was always in mg/dL
+            smb_delivery_ratio_bg_range = smb_delivery_ratio_bg_range,   // in mg/dL, the value determine_varSMBratio uses
             smb_max_range_extension = smbMaxRangeExtension,
             enableSMB_EvenOn_OddOff_always = enableSMB_EvenOn_OddOff_always,
             iob_threshold_percent = iobThresholdPercent,
@@ -502,8 +550,8 @@ open class OpenAPSAutoISFPlugin(
     }
 
     override suspend fun isSMBModeEnabled(value: Constraint<Boolean>): Constraint<Boolean> {
-        val enabled = preferences.get(BooleanKey.ApsUseSmb)
-        if (!enabled) value.set(false, rh.gs(ApsStrings.smb_disabled_in_preferences), this)
+        val smb = smbSwitch.inForce()
+        if (!smb.isOn) value.set(false, smbOffReason(smb, rh), this)
         return value
     }
 
@@ -598,11 +646,15 @@ open class OpenAPSAutoISFPlugin(
             autosensData.autosensResult
         } else autosensResult.sensResult = "autosens disabled"
 
-        // slots: inside a meal time or the night time the AutoISF and SMB values of that slot are used
-        if (slots.enabled) {
-            val slot = slots.activeSlot()
-            if (slot != null) consoleError.add("AutoISF slot: ${slot.label} (${slots.windowText(slot)}, ${slots.dayOfRun.label})")
-            else consoleError.add("AutoISF slot: none, global values (${slots.dayOfRun.label})")
+        // easy tuning: the values of this run come from the two sliders, see AutoIsfEasy. While a meal
+        // button is in force they come from its two steps, see MealButtons.
+        if (autoIsfValues.easy) {
+            val meal = autoIsfValues.mealHold
+            val rise = meal?.rise ?: autoIsfValues.sliderRiseStep
+            val plateau = meal?.plateau ?: autoIsfValues.sliderPlateauStep
+            consoleError.add("AutoISF easy tuning: rise ${AutoIsfEasy.stepText(rise)}, plateau ${AutoIsfEasy.stepText(plateau)}")
+            // Without the name of the button: the log analysis reads this log, and a name can be any text.
+            if (meal != null) consoleError.add("AutoISF meal button in force until ${dateUtil.timeString(meal.until)}: these are its steps, not the steps of the sliders")
         }
         val dura05: Double = glucose_status.duraISFminutes
         val avg05: Double = glucose_status.duraISFaverage
@@ -946,33 +998,68 @@ open class OpenAPSAutoISFPlugin(
         key = "openapsautoisf_settings",
         title = ApsStrings.openaps_auto_isf,
         items = listOf(
+            // The screen is short on purpose: easy tuning, the three settings everybody has to set,
+            // and one row for each section. Easy tuning is the switch and its two sliders. While it
+            // is on, the sections "AutoISF settings" and "SMB delivery settings" are hidden by the
+            // visibility rule of their keys.
+            BooleanKey.ApsAutoIsfEasyMode,
+            IntKey.ApsAutoIsfEasyRise,
+            IntKey.ApsAutoIsfEasyPlateau,
             DoubleKey.ApsMaxBasal,
             DoubleKey.ApsSmbMaxIob,
-            BooleanKey.ApsUseAutosens,
-            BooleanKey.ApsSensitivityRaisesTarget,
-            BooleanKey.ApsResistanceLowersTarget,
-            BooleanKey.ApsAutoIsfHighTtRaisesSens,
-            BooleanKey.ApsAutoIsfLowTtLowersSens,
-            IntKey.ApsAutoIsfHalfBasalExerciseTarget,
-            BooleanKey.ApsUseSmb,
-            BooleanKey.ApsUseSmbWithHighTt,
-            BooleanKey.ApsUseSmbAlways,
-            BooleanKey.ApsUseSmbWithCob,
-            BooleanKey.ApsUseSmbWithLowTt,
-            BooleanKey.ApsUseSmbAfterCarbs,
-            BooleanKey.ApsUseUam,
-            IntKey.ApsMaxSmbFrequency,
-            IntKey.ApsMaxMinutesOfBasalToLimitSmb,
-            IntKey.ApsUamMaxMinutesOfBasalToLimitSmb,
-            IntKey.ApsCarbsRequestThreshold,
+            // While a scene sets SMB, the setting says so: it applies again when the scene ends
+            BooleanKey.ApsUseSmb.withNote { smbSceneNote(smbSwitch.inForce(), rh) },
             PreferenceSubScreenDef(
-                key = "absorption_smb_advanced",
-                title = CoreUiStrings.advanced_settings_title,
+                key = "auto_isf_steps",
+                title = ApsStrings.autoisf_steps_title,
+                summary = ApsStrings.autoisf_steps_summary,
+                // Two forms, and the last switch picks one. The short form: one switch for the three
+                // rules and a sensitivity. By hand: every rule with its own switch and numbers. The
+                // rows of the other form are hidden by the visibility rule of their keys. The step
+                // source and the morning gate are in both.
                 items = listOf(
-                    ApsIntentKey.LinkToDocs,
-                    BooleanKey.ApsAlwaysUseShortDeltas,
-                    DoubleKey.ApsMaxDailyMultiplier,
-                    DoubleKey.ApsMaxCurrentBasalMultiplier
+                    BooleanKey.ApsAutoIsfStepsPhoneSource,
+                    BooleanKey.ApsAutoIsfStepsProtection,
+                    IntKey.ApsAutoIsfStepsLevel,
+                    BooleanKey.ApsAutoIsfStepsSportGuard,
+                    IntKey.ApsAutoIsfStepsMildSteps60,
+                    IntKey.ApsAutoIsfStepsGuardSteps30,
+                    IntKey.ApsAutoIsfStepsGuardSteps60,
+                    IntKey.ApsAutoIsfStepsLongSteps60,
+                    IntKey.ApsAutoIsfStepsLongSteps180,
+                    BooleanKey.ApsAutoIsfStepsSmbInterval,
+                    BooleanKey.ApsAutoIsfStepsEffortProtection,
+                    BooleanKey.ApsAutoIsfStepsWakeGate,
+                    IntKey.ApsAutoIsfStepsWakeSteps,
+                    IntKey.ApsAutoIsfStepsWakeStartHour,
+                    IntKey.ApsAutoIsfStepsWakeEndHour,
+                    BooleanKey.ApsAutoIsfStepsByHand
+                )
+            ),
+            // The other switches and limits of the loop. They were on the first screen before. Most
+            // of them are shared with the other OpenAPS plugins, so they cannot be hidden by a rule
+            // of easy tuning: they stay in this one row, with easy tuning on or off.
+            PreferenceSubScreenDef(
+                key = "auto_isf_smb_sensitivity",
+                title = ApsStrings.autoisf_smb_sensitivity_title,
+                items = listOf(
+                    BooleanKey.ApsUseSmbWithHighTt,
+                    BooleanKey.ApsUseSmbAnySensor,
+                    BooleanKey.ApsUseSmbAlways,
+                    BooleanKey.ApsUseSmbWithCob,
+                    BooleanKey.ApsUseSmbWithLowTt,
+                    BooleanKey.ApsUseSmbAfterCarbs,
+                    BooleanKey.ApsUseUam,
+                    IntKey.ApsMaxSmbFrequency,
+                    IntKey.ApsMaxMinutesOfBasalToLimitSmb,
+                    IntKey.ApsUamMaxMinutesOfBasalToLimitSmb,
+                    IntKey.ApsCarbsRequestThreshold,
+                    BooleanKey.ApsUseAutosens,
+                    BooleanKey.ApsSensitivityRaisesTarget,
+                    BooleanKey.ApsResistanceLowersTarget,
+                    BooleanKey.ApsAutoIsfHighTtRaisesSens,
+                    BooleanKey.ApsAutoIsfLowTtLowersSens,
+                    IntKey.ApsAutoIsfHalfBasalExerciseTarget
                 )
             ),
             PreferenceSubScreenDef(
@@ -992,39 +1079,6 @@ open class OpenAPSAutoISFPlugin(
                     IntKey.ApsAutoIsfIobThPercent
                 )
             ),
-            // All the times in one section, then one section with the values of every slot, in a fixed order.
-            PreferenceSubScreenDef(
-                key = "auto_isf_slots",
-                title = ApsStrings.autoisf_slots_title,
-                summary = ApsStrings.autoisf_slots_summary,
-                items = listOf(
-                    BooleanKey.ApsAutoIsfSlotsEnabled,
-                    StringKey.ApsAutoIsfMealWindowBreakfast,
-                    StringKey.ApsAutoIsfMealWindowLunch,
-                    StringKey.ApsAutoIsfMealWindowDinner,
-                    BooleanKey.ApsAutoIsfWeekendSlotsEnabled,
-                    StringKey.ApsAutoIsfMealWindowBreakfastWeekend,
-                    StringKey.ApsAutoIsfMealWindowLunchWeekend,
-                    StringKey.ApsAutoIsfMealWindowDinnerWeekend,
-                    StringKey.ApsAutoIsfMealWindowNight,
-                    BooleanKey.ApsAutoIsfHolidayMode,
-                    StringKey.ApsAutoIsfHolidayUntil,
-                    ApsIntentKey.AutoIsfSlotsCopyGlobal.withClick { slots.copyGlobalToAllSlots() },
-                    ApsIntentKey.AutoIsfSlotsCopyGlobalToNight.withClick { slots.copyGlobalToNightSlot() },
-                    ApsIntentKey.AutoIsfSlotsCopyWeekdayToWeekend.withClick { slots.copyWeekdayToWeekend() }
-                )
-            ),
-            // The slot screens sit next to "Slot times", not inside it: the settings UI renders
-            // only two levels (plugin screen -> section), a third level is not drawn at all.
-            // Their keys hide the whole section while the switch is off (hideParentScreenIfHidden);
-            // the weekend ones also while "Separate weekend slots" is off.
-            slotScreen("auto_isf_slot_breakfast", ApsStrings.autoisf_slot_values_breakfast, AutoIsfSlots.Slot.BREAKFAST),
-            slotScreen("auto_isf_slot_lunch", ApsStrings.autoisf_slot_values_lunch, AutoIsfSlots.Slot.LUNCH),
-            slotScreen("auto_isf_slot_dinner", ApsStrings.autoisf_slot_values_dinner, AutoIsfSlots.Slot.DINNER),
-            slotScreen("auto_isf_slot_breakfast_weekend", ApsStrings.autoisf_slot_values_breakfast_weekend, AutoIsfSlots.Slot.BREAKFAST_WEEKEND),
-            slotScreen("auto_isf_slot_lunch_weekend", ApsStrings.autoisf_slot_values_lunch_weekend, AutoIsfSlots.Slot.LUNCH_WEEKEND),
-            slotScreen("auto_isf_slot_dinner_weekend", ApsStrings.autoisf_slot_values_dinner_weekend, AutoIsfSlots.Slot.DINNER_WEEKEND),
-            slotScreen("auto_isf_slot_night", ApsStrings.autoisf_slot_values_night, AutoIsfSlots.Slot.NIGHT),
             PreferenceSubScreenDef(
                 key = "smb_delivery_settings",
                 title = ApsStrings.smb_delivery_settings_title,
@@ -1038,55 +1092,17 @@ open class OpenAPSAutoISFPlugin(
                 )
             ),
             PreferenceSubScreenDef(
-                key = "auto_isf_steps",
-                title = ApsStrings.autoisf_steps_title,
-                summary = ApsStrings.autoisf_steps_summary,
+                key = "absorption_smb_advanced",
+                title = CoreUiStrings.advanced_settings_title,
                 items = listOf(
-                    BooleanKey.ApsAutoIsfStepsPhoneSource,
-                    BooleanKey.ApsAutoIsfStepsSportGuard,
-                    IntKey.ApsAutoIsfStepsMildSteps60,
-                    IntKey.ApsAutoIsfStepsGuardSteps30,
-                    IntKey.ApsAutoIsfStepsGuardSteps60,
-                    IntKey.ApsAutoIsfStepsLongSteps60,
-                    IntKey.ApsAutoIsfStepsLongSteps180,
-                    BooleanKey.ApsAutoIsfStepsSmbInterval,
-                    BooleanKey.ApsAutoIsfStepsEffortProtection,
-                    BooleanKey.ApsAutoIsfStepsWakeGate,
-                    IntKey.ApsAutoIsfStepsWakeSteps,
-                    IntKey.ApsAutoIsfStepsWakeStartHour,
-                    IntKey.ApsAutoIsfStepsWakeEndHour
+                    ApsIntentKey.LinkToDocs,
+                    BooleanKey.ApsAlwaysUseShortDeltas,
+                    DoubleKey.ApsMaxDailyMultiplier,
+                    DoubleKey.ApsMaxCurrentBasalMultiplier
                 )
             )
         ),
         icon = pluginDescription.icon
     )
-
-    /** Settings screen of one slot: the slot copies of the AutoISF and SMB delivery values. */
-    private fun slotScreen(key: String, title: TextRef, slot: AutoIsfSlots.Slot): PreferenceSubScreenDef {
-        val isfKeys = listOf(
-            DoubleKey.ApsAutoIsfMin,
-            DoubleKey.ApsAutoIsfMax,
-            DoubleKey.ApsAutoIsfBgAccelWeight,
-            DoubleKey.ApsAutoIsfBgBrakeWeight,
-            DoubleKey.ApsAutoIsfLowBgWeight,
-            DoubleKey.ApsAutoIsfHighBgWeight,
-            DoubleKey.ApsAutoIsfPpWeight,
-            DoubleKey.ApsAutoIsfBgBlendWeight,
-            DoubleKey.ApsAutoIsfDuraWeight
-        )
-        val smbKeys = listOf(
-            DoubleKey.ApsAutoIsfSmbDeliveryRatio,
-            DoubleKey.ApsAutoIsfSmbDeliveryRatioMin,
-            DoubleKey.ApsAutoIsfSmbDeliveryRatioMax,
-            DoubleKey.ApsAutoIsfSmbDeliveryRatioBgRange,
-            DoubleKey.ApsAutoIsfSmbMaxRangeExtension
-        )
-        val items = buildList<PreferenceItem> {
-            isfKeys.forEach { add(slot.doubles.getValue(it)) }
-            add(slot.ints.getValue(IntKey.ApsAutoIsfIobThPercent))
-            smbKeys.forEach { add(slot.doubles.getValue(it)) }
-        }
-        return PreferenceSubScreenDef(key = key, title = title, items = items)
-    }
 
 }

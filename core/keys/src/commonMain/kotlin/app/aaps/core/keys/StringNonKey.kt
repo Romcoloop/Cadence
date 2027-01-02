@@ -61,6 +61,13 @@ enum class StringNonKey(
      * so the timer survives a restart, published on the hot channel so clients show it, never exported.
      */
     EatReminder(key = "eat_reminder", defaultValue = "", exportable = false),
+    /**
+     * Cadence, AutoISF meal buttons. The text says which QuickWizard buttons also set the two steps
+     * of easy tuning, with the steps of each button. It also has the time the steps stay in force.
+     * The format is plain text, see `MealButtonCodec` of the APS plugin. It is a setting, so an
+     * export has it, together with the QuickWizard buttons it names ([QuickWizard]). It holds no dose.
+     */
+    ApsAutoIsfMealButtons(key = "autoISF_meal_buttons", defaultValue = ""),
 
     // Whole local profile list as one JSON document: {"lastChange": <ms>, "profiles": [ … ]}.
     // One key means one atomic apply and one last-writer-wins unit, which is what makes the profile
@@ -77,6 +84,9 @@ enum class StringNonKey(
     ComposeGraphConfig("compose_graphconfig", ""),
     // The tab the Statistics screen opens on: the last one used (per-device UI state, not a user-facing preference)
     StatsTab(key = "stats_tab", defaultValue = "", exportable = false),
+    // The last searches made in the overview search bar, newest first, as a JSON array of strings.
+    // Per-device UI state like [StatsTab]: not exported and not synced, so a shared backup does not carry it.
+    SearchHistory(key = "search_history", defaultValue = "[]", exportable = false),
 
     // Synthetic mirror of the active plugin per single-select category (value = plugin pluginId, defaults to
     // javaClass.simpleName). Bidirectional for APS/SENSITIVITY/SMOOTHING/CALIBRATION (a client may switch the

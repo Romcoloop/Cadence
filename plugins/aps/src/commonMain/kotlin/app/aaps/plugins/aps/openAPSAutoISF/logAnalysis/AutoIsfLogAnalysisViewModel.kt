@@ -3,11 +3,10 @@ package app.aaps.plugins.aps.openAPSAutoISF.logAnalysis
 import androidx.compose.runtime.Immutable
 import app.aaps.core.data.model.GlucoseUnit
 import app.aaps.core.interfaces.resources.TextResolver
-import app.aaps.core.keys.interfaces.TextRef
 import app.aaps.core.ui.CoreUiStrings
 import app.aaps.plugins.aps.ApsStrings
 import app.aaps.plugins.aps.compose.KeyValueRow
-import app.aaps.plugins.aps.openAPSAutoISF.AutoIsfSlots
+import app.aaps.plugins.aps.openAPSAutoISF.AutoIsfEasy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,28 +24,39 @@ data class AutoIsfSuggestionUi(
     val applied: Boolean = false
 )
 
+/** "Move this slider one step", as the card shows it while easy tuning is on. */
+@Immutable
+data class AutoIsfEasyStepUi(
+    val step: AutoIsfEasyStep,
+    /** Name of the slider. */
+    val title: String,
+    val change: String,
+    val reason: String,
+    val applied: Boolean = false
+)
+
 @Immutable
 data class AutoIsfLogUiState(
     /** How many hours before now are analyzed. */
     val hours: Int = AutoIsfLogAnalysis.DEFAULT_HOURS,
-    /** The meal slot of the analyzed meal. "Apply" writes to this slot. */
-    val slot: AutoIsfSlots.Slot? = null,
     val running: Boolean = false,
     val hasResult: Boolean = false,
-    /** What was looked at: the slot, the day and the time. */
+    /** What was looked at: the hours, the day and the time. */
     val mealTitle: String = "",
     /** The facts of the last hours. */
     val summary: List<KeyValueRow> = emptyList(),
-    /** Whose values the list shows: the slot in use now, or the global values. */
-    val parametersTitle: String = "",
     /** All AutoISF and SMB delivery numbers in use now; a changed value shows the suggestion: 1.60 → 1.50. */
     val parameters: List<KeyValueRow> = emptyList(),
     /** Plain notes shown above the suggestions: too few runs, settings changed, nothing found. */
     val notes: List<String> = emptyList(),
     val events: List<String> = emptyList(),
     val suggestions: List<AutoIsfSuggestionUi> = emptyList(),
+    /** With easy tuning on: the sliders to move by one step. */
+    val easySteps: List<AutoIsfEasyStepUi> = emptyList(),
     /** Suggestion waiting for the user to confirm it in a dialog. */
     val pendingApply: AutoIsfSuggestionUi? = null,
+    /** Step of a slider waiting for the user to confirm it in a dialog. */
+    val pendingStep: AutoIsfEasyStepUi? = null,
     val confirmText: String = "",
     val message: String? = null
 )
@@ -83,21 +93,29 @@ class AutoIsfLogAnalysisViewModel(
     }
 
     fun onApplyClick(item: AutoIsfSuggestionUi) {
-        val slot = _uiState.value.slot ?: return
         val current = value(item.suggestion.param, item.suggestion.current)
         val suggested = value(item.suggestion.param, item.suggestion.suggested)
-        val confirm = rh.gs(ApsStrings.autoisf_log_apply_confirm_slot, item.title, current, suggested, rh.gs(slot.titleRef()))
+        val confirm = rh.gs(ApsStrings.autoisf_log_apply_confirm, item.title, current, suggested)
         _uiState.update { it.copy(pendingApply = item, confirmText = confirm) }
     }
 
+    fun onStepClick(item: AutoIsfEasyStepUi) {
+        val confirm = rh.gs(ApsStrings.autoisf_log_easy_apply_confirm, item.title, AutoIsfEasy.stepText(item.step.from), AutoIsfEasy.stepText(item.step.to))
+        _uiState.update { it.copy(pendingStep = item, confirmText = confirm) }
+    }
+
     fun onApplyDismiss() {
-        _uiState.update { it.copy(pendingApply = null) }
+        _uiState.update { it.copy(pendingApply = null, pendingStep = null) }
     }
 
     fun onApplyConfirm() {
+        val step = _uiState.value.pendingStep
+        if (step != null) {
+            confirmStep(step)
+            return
+        }
         val item = _uiState.value.pendingApply ?: return
-        val slot = _uiState.value.slot ?: return
-        when (analysis.apply(item.suggestion, slot)) {
+        when (analysis.apply(item.suggestion)) {
             AutoIsfApplyResult.Applied          -> _uiState.update { state ->
                 state.copy(
                     pendingApply = null,
@@ -114,11 +132,26 @@ class AutoIsfLogAnalysisViewModel(
         }
     }
 
+    private fun confirmStep(item: AutoIsfEasyStepUi) {
+        when (analysis.apply(item.step)) {
+            AutoIsfApplyResult.Applied          -> _uiState.update { state ->
+                state.copy(
+                    pendingStep = null,
+                    message = rh.gs(ApsStrings.autoisf_log_saved),
+                    easySteps = state.easySteps.map { if (it.step == item.step) it.copy(applied = true) else it }
+                )
+            }
+
+            AutoIsfApplyResult.ChangedMeanwhile -> _uiState.update {
+                it.copy(pendingStep = null, message = rh.gs(ApsStrings.autoisf_log_changed_meanwhile))
+            }
+        }
+    }
+
     private fun buildState(result: AutoIsfLogAnalysisResult): AutoIsfLogUiState {
         val report = result.report
         val stats = report.stats
         val recent = result.recent
-        val slot = result.slot
         if (recent == null)
             return AutoIsfLogUiState(hasResult = true, hours = result.hours, notes = listOf(rh.gs(ApsStrings.autoisf_log_no_recent_runs, result.hours)))
 
@@ -135,7 +168,7 @@ class AutoIsfLogAnalysisViewModel(
 
         val mealTitle = rh.gs(
             ApsStrings.autoisf_log_meal_title,
-            slot?.let { rh.gs(it.titleRef()) } ?: rh.gs(ApsStrings.autoisf_log_title_recent, result.hours),
+            rh.gs(ApsStrings.autoisf_log_title_recent, result.hours),
             dateUtil.dateStringShort(recent.start),
             dateUtil.timeString(recent.start),
             dateUtil.timeString(recent.end)
@@ -157,15 +190,23 @@ class AutoIsfLogAnalysisViewModel(
         )
 
         val notes = buildList {
-            if (slot == null) add(rh.gs(ApsStrings.autoisf_log_mixed_values))
-            if (result.slotsOff) add(rh.gs(ApsStrings.autoisf_log_slots_off))
+            if (result.valuesChanged) add(rh.gs(ApsStrings.autoisf_log_values_changed))
             if (recent.hadTempTarget) add(rh.gs(ApsStrings.autoisf_log_meal_temp_target))
             if (recent.incomplete) add(rh.gs(ApsStrings.autoisf_log_meal_incomplete))
             report.settingsChangedAt?.let { add(rh.gs(ApsStrings.autoisf_log_settings_changed, dateUtil.dateAndTimeString(it))) }
-            if (slot != null && recent.used && !result.slotsOff) {
+            // A meal button in force: the loop does not use the sliders now, so no step is suggested.
+            val mealButton = result.mealButton
+            if (mealButton != null) {
+                // The Insulin dialog has no name of its own in the data. The screen gives it one.
+                val name = if (mealButton.insulinDialog) rh.gs(ApsStrings.autoisf_meal_insulin_dialog) else mealButton.name
+                add(rh.gs(ApsStrings.autoisf_log_meal_button, name))
+            }
+            if (recent.used && !result.valuesChanged) {
                 if (!report.enoughData)
                     add(rh.gs(ApsStrings.autoisf_log_not_enough_data, rh.gs(CoreUiStrings.format_hours, stats.hours), rh.gs(CoreUiStrings.format_hours, AutoIsfLogAnalysis.MIN_HOURS_RECENT)))
-                else if (report.suggestions.isEmpty()) add(rh.gs(ApsStrings.autoisf_log_no_suggestions))
+                else if (result.easyTuning) {
+                    if (mealButton == null && result.easySteps.isEmpty()) add(rh.gs(ApsStrings.autoisf_log_easy_no_step))
+                } else if (report.suggestions.isEmpty()) add(rh.gs(ApsStrings.autoisf_log_no_suggestions))
             }
         }
 
@@ -191,6 +232,20 @@ class AutoIsfLogAnalysisViewModel(
             )
         }
 
+        val easySteps = result.easySteps.map { step ->
+            val left = step.to < step.from
+            AutoIsfEasyStepUi(
+                step = step,
+                title = rh.gs(step.slider.key.title),
+                change = rh.gs(
+                    if (left) ApsStrings.autoisf_log_easy_left else ApsStrings.autoisf_log_easy_right,
+                    AutoIsfEasy.stepText(step.from),
+                    AutoIsfEasy.stepText(step.to)
+                ),
+                reason = rh.gs(easyReasonText(step.reason), step.events, step.ofEvents)
+            )
+        }
+
         val parameters = result.values.map { item ->
             val suggestion = item.param?.let { param -> report.suggestions.firstOrNull { it.param == param } }
             val now = if (item.whole) df.to0Decimal(item.value) else item.param?.let { value(it, item.value) } ?: df.to2Decimal(item.value)
@@ -202,16 +257,26 @@ class AutoIsfLogAnalysisViewModel(
 
         return AutoIsfLogUiState(
             hours = result.hours,
-            slot = slot,
             hasResult = true,
             mealTitle = mealTitle,
             summary = summary,
-            parametersTitle = rh.gs(ApsStrings.autoisf_log_parameters_of, result.slotNow?.let { rh.gs(it.titleRef()) } ?: rh.gs(ApsStrings.autoisf_log_global_values)),
             parameters = parameters,
             notes = notes,
             events = events,
-            suggestions = suggestions
+            suggestions = suggestions,
+            easySteps = easySteps
         )
+    }
+
+    /**
+     * Why a slider should move, in plain words: the people easy tuning is for do not know the names
+     * of the AutoISF factors. Only the reasons [AutoIsfEasyAdvice] can give have their own text.
+     */
+    private fun easyReasonText(reason: AutoIsfSuggestionReason) = when (reason) {
+        AutoIsfSuggestionReason.LowsAfterAcceDrivenSmb -> ApsStrings.autoisf_log_easy_reason_rise_lows
+        AutoIsfSuggestionReason.LowsAfterBgDrivenSmb   -> ApsStrings.autoisf_log_easy_reason_plateau_lows
+        AutoIsfSuggestionReason.HighsWithWeakBgIsf     -> ApsStrings.autoisf_log_easy_reason_plateau_highs
+        else                                           -> reasonText(reason)
     }
 
     private fun value(param: AutoIsfParam, value: Double): String =
@@ -235,15 +300,4 @@ class AutoIsfLogAnalysisViewModel(
         AutoIsfSuggestionReason.HighsLimitedByAutoIsfMax -> ApsStrings.autoisf_log_reason_highs_max
         AutoIsfSuggestionReason.HighsWithWeakBgIsf       -> ApsStrings.autoisf_log_reason_highs_bg
     }
-}
-
-/** The name of a meal slot on the screen. */
-fun AutoIsfSlots.Slot.titleRef(): TextRef = when (this) {
-    AutoIsfSlots.Slot.BREAKFAST         -> ApsStrings.autoisf_slot_breakfast
-    AutoIsfSlots.Slot.LUNCH             -> ApsStrings.autoisf_slot_lunch
-    AutoIsfSlots.Slot.DINNER            -> ApsStrings.autoisf_slot_dinner
-    AutoIsfSlots.Slot.BREAKFAST_WEEKEND -> ApsStrings.autoisf_slot_breakfast_weekend
-    AutoIsfSlots.Slot.LUNCH_WEEKEND     -> ApsStrings.autoisf_slot_lunch_weekend
-    AutoIsfSlots.Slot.DINNER_WEEKEND    -> ApsStrings.autoisf_slot_dinner_weekend
-    AutoIsfSlots.Slot.NIGHT             -> ApsStrings.autoisf_slot_night
 }

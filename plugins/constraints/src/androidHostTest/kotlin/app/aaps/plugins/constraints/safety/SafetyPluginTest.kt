@@ -83,7 +83,7 @@ class SafetyPluginTest : TestBaseWithProfile() {
                 aapsLogger, rxBus, constraintChecker, text, profileFunction, profileUtil, config, activePlugin, iobCobCalculator,
                 hardLimits, preferences, dateUtil, processedTbrEbData, persistenceLayer, glucoseStatusProvider, tddCalculator, bgQualityCheck,
                 notificationManager, determineBasalSMB, profiler, GlucoseStatusCalculatorSMB(aapsLogger, iobCobCalculator, dateUtil, decimalFormatter, deltaCalculator), { apsResultProvider() }, ch,
-                fabricPrivacy
+                fabricPrivacy, smbSwitch
             )
         openAPSAMAPlugin =
             OpenAPSAMAPlugin(
@@ -119,8 +119,36 @@ class SafetyPluginTest : TestBaseWithProfile() {
         assertThat(c.value()).isFalse()
     }
 
+    /** #5817: the user chose open loop, and nothing forbids closed loop */
     @Test
-    fun openLoopPreventsSMB() = runTest {
+    fun chosenOpenLoopPreventsSMB() = runTest {
+        whenever(constraintChecker.isClosedLoopAllowed()).thenReturn(ConstraintObject(true, aapsLogger))
+        whenever(persistenceLayer.getRunningModeActiveAt(any())).thenReturn(RM(timestamp = 0, mode = RM.Mode.OPEN_LOOP, duration = 0))
+        val c = safetyPlugin.isSMBModeEnabled(ConstraintObject(true, aapsLogger))
+        assertThat(c.getReasons()).contains("SMB not allowed in open loop mode")
+        assertThat(c.value()).isFalse()
+    }
+
+    @Test
+    fun closedLoopAndLgsAllowSMB() = runTest {
+        whenever(constraintChecker.isClosedLoopAllowed()).thenReturn(ConstraintObject(true, aapsLogger))
+        for (mode in listOf(RM.Mode.CLOSED_LOOP, RM.Mode.CLOSED_LOOP_LGS)) {
+            whenever(persistenceLayer.getRunningModeActiveAt(any())).thenReturn(RM(timestamp = 0, mode = mode, duration = 0))
+            assertThat(safetyPlugin.isSMBModeEnabled(ConstraintObject(true, aapsLogger)).value()).isTrue()
+        }
+    }
+
+    /** Else the user could not change from open loop to closed loop */
+    @Test
+    fun chosenOpenLoopDoesNotForbidClosedLoop() = runTest {
+        whenever(config.isEngineeringModeOrRelease()).thenReturn(true)
+        whenever(pumpWithConcentration.isFakingTempsByExtendedBoluses).thenReturn(true)
+        whenever(persistenceLayer.getRunningModeActiveAt(any())).thenReturn(RM(timestamp = 0, mode = RM.Mode.OPEN_LOOP, duration = 0))
+        assertThat(safetyPlugin.isClosedLoopAllowed(ConstraintObject(true, aapsLogger)).value()).isTrue()
+    }
+
+    @Test
+    fun forbiddenClosedLoopPreventsSMB() = runTest {
         whenever(preferences.get(BooleanKey.ApsUseSmb)).thenReturn(true)
         whenever(constraintChecker.isClosedLoopAllowed()).thenReturn(ConstraintObject(false, aapsLogger))
         val c = safetyPlugin.isSMBModeEnabled(ConstraintObject(true, aapsLogger))
@@ -136,6 +164,25 @@ class SafetyPluginTest : TestBaseWithProfile() {
         // repeated the escape into the expected value - so the test asserted text no user ever saw.
         assertThat(c.getReasons()).isEqualTo("Safety: SMB always and after carbs disabled because active BG source doesn't support advanced filtering")
         assertThat(c.value()).isFalse()
+    }
+
+    @Test
+    fun userCanAllowSMBAlwaysForAnySensor() = runTest {
+        whenever(persistenceLayer.isAdvancedFilteringSupported()).thenReturn(false)
+        whenever(preferences.get(BooleanKey.ApsUseSmbAnySensor)).thenReturn(true)
+        val c = safetyPlugin.isAdvancedFilteringEnabled(ConstraintObject(true, aapsLogger))
+        // Not limited, but the loop still says why.
+        assertThat(c.value()).isTrue()
+        assertThat(c.getReasons()).isEqualTo("Safety: SMB always and after carbs allowed by the user though the active BG source has no advanced filtering")
+    }
+
+    @Test
+    fun anySensorSwitchSaysNothingForASensorWithAdvancedFiltering() = runTest {
+        whenever(persistenceLayer.isAdvancedFilteringSupported()).thenReturn(true)
+        whenever(preferences.get(BooleanKey.ApsUseSmbAnySensor)).thenReturn(true)
+        val c = safetyPlugin.isAdvancedFilteringEnabled(ConstraintObject(true, aapsLogger))
+        assertThat(c.value()).isTrue()
+        assertThat(c.getReasons()).isEmpty()
     }
 
     @Test

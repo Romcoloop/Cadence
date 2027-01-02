@@ -18,9 +18,9 @@ enum class StringKey(
     override val preferenceType: PreferenceType = PreferenceType.TEXT_FIELD,
     private val entriesRefs: Map<String, TextRef> = emptyMap(),
     /**
-     * Entry labels that are not a resource in this module. Only the units preference needs this:
-     * "mg/dL" and "mmol/L" read the same in every language, and the `units_*` strings themselves
-     * now live in `:core:ui`, which this module cannot depend on.
+     * Entry labels that are not a resource and are the same in every language: "mg/dL" and "mmol/L"
+     * (the `units_*` strings live in `:core:ui`, which this module cannot depend on), and the language
+     * names. They follow the [entriesRefs] entries in the list.
      */
     private val entriesLiterals: Map<String, String> = emptyMap(),
     override val defaultedBySM: Boolean = false,
@@ -48,35 +48,39 @@ enum class StringKey(
     GeneralLanguage(
         key = "language",
         defaultValue = "default",
-        title = KeysStrings.pref_title_language,
+        // Not translated on purpose: a user who selected a language they cannot read must still be able
+        // to find this setting and their own language. Each language is written in that language.
+        title = TextRef.Literal("Language"),
         preferenceType = PreferenceType.LIST,
-        entriesRefs = mapOf(
-            "default" to KeysStrings.lang_default,
-            "en" to KeysStrings.lang_en,
-            "af" to KeysStrings.lang_af,
-            "bg" to KeysStrings.lang_bg,
-            "cs" to KeysStrings.lang_cs,
-            "de" to KeysStrings.lang_de,
-            "dk" to KeysStrings.lang_dk,
-            "fr" to KeysStrings.lang_fr,
-            "nl" to KeysStrings.lang_nl,
-            "es" to KeysStrings.lang_es,
-            "el" to KeysStrings.lang_el,
-            "ga" to KeysStrings.lang_ga,
-            "it" to KeysStrings.lang_it,
-            "ko" to KeysStrings.lang_ko,
-            "lt" to KeysStrings.lang_lt,
-            "nb" to KeysStrings.lang_nb,
-            "pl" to KeysStrings.lang_pl,
-            "pt" to KeysStrings.lang_pt,
-            "pt_BR" to KeysStrings.lang_pt_br,
-            "ro" to KeysStrings.lang_ro,
-            "ru" to KeysStrings.lang_ru,
-            "sk" to KeysStrings.lang_sk,
-            "sv" to KeysStrings.lang_sv,
-            "tr" to KeysStrings.lang_tr,
-            "zh_TW" to KeysStrings.lang_zh_tw,
-            "zh_CN" to KeysStrings.lang_zh_cn
+        entriesRefs = mapOf("default" to KeysStrings.lang_default),
+        // English first, then the Latin script in alphabetical order, then the other scripts
+        entriesLiterals = mapOf(
+            "en" to "English",
+            "af" to "Afrikaans",
+            "cs" to "Čeština",
+            "dk" to "Dansk",
+            "de" to "Deutsch",
+            "es" to "Español",
+            "fr" to "Français",
+            "ga" to "Gaeilge",
+            "it" to "Italiano",
+            "lt" to "Lietuvių",
+            "nl" to "Nederlands",
+            "nb" to "Norsk bokmål",
+            "pl" to "Polski",
+            "pt" to "Português",
+            "pt_BR" to "Português (Brasil)",
+            "ro" to "Română",
+            "sk" to "Slovenčina",
+            "sv" to "Svenska",
+            "tr" to "Türkçe",
+            "el" to "Ελληνικά",
+            "bg" to "Български",
+            "ru" to "Русский",
+            "he" to "עברית",
+            "ko" to "한국어",
+            "zh_TW" to "繁體中文",
+            "zh_CN" to "简体中文"
         ),
         defaultedBySM = true,
         // Android 12 has no app languages: AAPS follows the phone there
@@ -135,93 +139,6 @@ enum class StringKey(
         visibility = ElementVisibility.intEquals({ IntKey.ProtectionTypeBolus }, ProtectionType.CUSTOM_PIN.ordinal)
     ),
 
-    ApsAutoIsfMealWindowBreakfast(
-        key = "autoISF_meal_window_breakfast",
-        defaultValue = "",
-        title = KeysStrings.pref_title_autoisf_meal_window_breakfast,
-        summary = KeysStrings.pref_summary_autoisf_meal_window,
-        defaultedBySM = true,
-        dependency = BooleanKey.ApsAutoIsfSlotsEnabled,
-        validator = StringValidator.regex("^\\s*([01]?[0-9]|2[0-3]):[0-5][0-9]\\s*-\\s*([01]?[0-9]|2[0-3]):[0-5][0-9]\\s*$", "Use HH:MM-HH:MM, for example 06:30-09:00"),
-        sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
-    ),
-    ApsAutoIsfMealWindowLunch(
-        key = "autoISF_meal_window_lunch",
-        defaultValue = "",
-        title = KeysStrings.pref_title_autoisf_meal_window_lunch,
-        summary = KeysStrings.pref_summary_autoisf_meal_window,
-        defaultedBySM = true,
-        dependency = BooleanKey.ApsAutoIsfSlotsEnabled,
-        validator = StringValidator.regex("^\\s*([01]?[0-9]|2[0-3]):[0-5][0-9]\\s*-\\s*([01]?[0-9]|2[0-3]):[0-5][0-9]\\s*$", "Use HH:MM-HH:MM, for example 06:30-09:00"),
-        sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
-    ),
-    ApsAutoIsfMealWindowDinner(
-        key = "autoISF_meal_window_dinner",
-        defaultValue = "",
-        title = KeysStrings.pref_title_autoisf_meal_window_dinner,
-        summary = KeysStrings.pref_summary_autoisf_meal_window,
-        defaultedBySM = true,
-        dependency = BooleanKey.ApsAutoIsfSlotsEnabled,
-        validator = StringValidator.regex("^\\s*([01]?[0-9]|2[0-3]):[0-5][0-9]\\s*-\\s*([01]?[0-9]|2[0-3]):[0-5][0-9]\\s*$", "Use HH:MM-HH:MM, for example 06:30-09:00"),
-        sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
-    ),
-    // AutoISF meal slots, weekend: the meal times used on Saturday, Sunday and in holiday mode.
-    ApsAutoIsfMealWindowBreakfastWeekend(
-        key = "autoISF_meal_window_breakfast_we",
-        defaultValue = "",
-        title = KeysStrings.pref_title_autoisf_meal_window_breakfast_weekend,
-        summary = KeysStrings.pref_summary_autoisf_meal_window_weekend,
-        defaultedBySM = true,
-        dependency = BooleanKey.ApsAutoIsfWeekendSlotsEnabled,
-        validator = StringValidator.regex("^\\s*([01]?[0-9]|2[0-3]):[0-5][0-9]\\s*-\\s*([01]?[0-9]|2[0-3]):[0-5][0-9]\\s*$", "Use HH:MM-HH:MM, for example 07:00-10:00"),
-        visibility = AutoIsfVisibility.WEEKEND_SLOTS,
-        sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
-    ),
-    ApsAutoIsfMealWindowLunchWeekend(
-        key = "autoISF_meal_window_lunch_we",
-        defaultValue = "",
-        title = KeysStrings.pref_title_autoisf_meal_window_lunch_weekend,
-        summary = KeysStrings.pref_summary_autoisf_meal_window_weekend,
-        defaultedBySM = true,
-        dependency = BooleanKey.ApsAutoIsfWeekendSlotsEnabled,
-        validator = StringValidator.regex("^\\s*([01]?[0-9]|2[0-3]):[0-5][0-9]\\s*-\\s*([01]?[0-9]|2[0-3]):[0-5][0-9]\\s*$", "Use HH:MM-HH:MM, for example 12:00-15:00"),
-        visibility = AutoIsfVisibility.WEEKEND_SLOTS,
-        sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
-    ),
-    ApsAutoIsfMealWindowDinnerWeekend(
-        key = "autoISF_meal_window_dinner_we",
-        defaultValue = "",
-        title = KeysStrings.pref_title_autoisf_meal_window_dinner_weekend,
-        summary = KeysStrings.pref_summary_autoisf_meal_window_weekend,
-        defaultedBySM = true,
-        dependency = BooleanKey.ApsAutoIsfWeekendSlotsEnabled,
-        validator = StringValidator.regex("^\\s*([01]?[0-9]|2[0-3]):[0-5][0-9]\\s*-\\s*([01]?[0-9]|2[0-3]):[0-5][0-9]\\s*$", "Use HH:MM-HH:MM, for example 18:00-21:00"),
-        visibility = AutoIsfVisibility.WEEKEND_SLOTS,
-        sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
-    ),
-    // AutoISF night slot: one window for every day, it may go over midnight.
-    ApsAutoIsfMealWindowNight(
-        key = "autoISF_meal_window_night",
-        defaultValue = "",
-        title = KeysStrings.pref_title_autoisf_meal_window_night,
-        summary = KeysStrings.pref_summary_autoisf_meal_window_night,
-        defaultedBySM = true,
-        dependency = BooleanKey.ApsAutoIsfSlotsEnabled,
-        validator = StringValidator.regex("^\\s*([01]?[0-9]|2[0-3]):[0-5][0-9]\\s*-\\s*([01]?[0-9]|2[0-3]):[0-5][0-9]\\s*$", "Use HH:MM-HH:MM, for example 23:00-05:30"),
-        sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
-    ),
-    /** Last day of holiday mode as YYYY-MM-DD. After that day [BooleanKey.ApsAutoIsfHolidayMode] switches itself off. Empty = switch it off by hand. */
-    ApsAutoIsfHolidayUntil(
-        key = "autoISF_holiday_until",
-        defaultValue = "",
-        title = KeysStrings.pref_title_autoisf_holiday_until,
-        summary = KeysStrings.pref_summary_autoisf_holiday_until,
-        defaultedBySM = true,
-        dependency = BooleanKey.ApsAutoIsfHolidayMode,
-        validator = StringValidator.regex("^\\s*\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])\\s*$", "Use YYYY-MM-DD, for example 2026-12-26, or leave it empty"),
-        visibility = AutoIsfVisibility.WEEKEND_SLOTS,
-        sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
-    ),
     SafetyAge(key = "age", defaultValue = "adult", title = KeysStrings.pref_title_patient_age, preferenceType = PreferenceType.LIST, sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)),
     MaintenanceEmail(
         key = "maintenance_logs_email",
@@ -278,7 +195,8 @@ enum class StringKey(
         preferenceType = PreferenceType.LIST,
         entriesRefs = mapOf(
             PushedWatchfaceId.WFS to KeysStrings.wear_pushed_watchface_wfs,
-            PushedWatchfaceId.CWF to KeysStrings.wear_pushed_watchface_cwf
+            PushedWatchfaceId.CWF to KeysStrings.wear_pushed_watchface_cwf,
+            PushedWatchfaceId.OVERVIEW to KeysStrings.wear_pushed_watchface_overview
         )
     ),
 

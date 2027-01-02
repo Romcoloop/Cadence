@@ -3,16 +3,30 @@ package app.aaps.core.keys
 import app.aaps.core.keys.interfaces.ElementVisibility
 
 /**
- * Visibility rules shared by the AutoISF meal slot keys.
- *
- * A key can name only one [app.aaps.core.keys.interfaces.PreferenceKey.dependency]. The weekend
- * slot keys need two switches: the meal slots must be on and the weekend slots must be on. The
- * second switch is their dependency, this rule covers the first one.
+ * Visibility rules shared by the AutoISF keys.
  */
 internal object AutoIsfVisibility {
 
-    /** Shown only while both "Use meal slot settings" and "Separate weekend slots" are on. */
-    val WEEKEND_SLOTS: ElementVisibility = ElementVisibility {
-        it.preferences.get(BooleanKey.ApsAutoIsfSlotsEnabled) && it.preferences.get(BooleanKey.ApsAutoIsfWeekendSlotsEnabled)
+    /**
+     * Shown only while easy tuning ([BooleanKey.ApsAutoIsfEasyMode]) is off. With easy tuning on,
+     * the two sliders give the AutoISF and SMB delivery numbers and the full settings are not used.
+     */
+    val FULL_SETTINGS: ElementVisibility = ElementVisibility {
+        !it.preferences.get(BooleanKey.ApsAutoIsfEasyMode)
+    }
+
+    /**
+     * Step settings: shown only in the short form, with one switch for the three rules and a
+     * sensitivity for the step limits. See [AutoIsfStepsMode].
+     */
+    val STEPS_SHORT: ElementVisibility = ElementVisibility {
+        !AutoIsfStepsMode.byHand(it.preferences)
+    }
+
+    /**
+     * Step settings: shown only while every step rule is set by hand. See [AutoIsfStepsMode].
+     */
+    val STEPS_BY_HAND: ElementVisibility = ElementVisibility {
+        AutoIsfStepsMode.byHand(it.preferences)
     }
 }

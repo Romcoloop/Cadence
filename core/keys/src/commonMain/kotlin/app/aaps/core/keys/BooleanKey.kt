@@ -26,8 +26,7 @@ enum class BooleanKey(
     override val engineeringModeOnly: Boolean = false,
     override val visibility: ElementVisibility = ElementVisibility.ALWAYS,
     override val enabledCondition: PreferenceEnabledCondition = PreferenceEnabledCondition.ALWAYS,
-    override val sync: SyncSpec? = null,
-    override val defaultedByHardenedMode: Boolean = false
+    override val sync: SyncSpec? = null
 ) : BooleanPreferenceKey {
 
     GeneralSimpleMode(key = "simple_mode", defaultValue = true, title = KeysStrings.pref_title_simple_mode, sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)),
@@ -84,7 +83,6 @@ enum class BooleanKey(
     AlertIncreaseVolume("gradually_increase_notification_volume", true, KeysStrings.pref_title_alert_increase_volume),
     AlertOverrideDoNotDisturb("alert_override_dnd", true, KeysStrings.pref_title_alert_override_dnd, KeysStrings.pref_summary_alert_override_dnd, defaultedBySM = true),
 
-    BgSourceUploadToNs("dexcomg5_nsupload", true, KeysStrings.pref_title_bg_source_upload_to_ns, defaultedBySM = true, hideParentScreenIfHidden = true, defaultedByHardenedMode = true),
     BgSourceCreateSensorChange("dexcom_lognssensorchange", true, KeysStrings.pref_title_bg_source_create_sensor_change, KeysStrings.pref_summary_bg_source_create_sensor_change, defaultedBySM = true),
     BgSourceRandomBgRandomize("randombg_randomize", true, KeysStrings.pref_title_random_bg_randomize, KeysStrings.pref_summary_random_bg_randomize, defaultedBySM = true),
 
@@ -103,6 +101,19 @@ enum class BooleanKey(
         false,
         KeysStrings.pref_title_aps_use_smb_with_high_tt,
         KeysStrings.pref_summary_aps_use_smb_with_high_tt,
+        defaultedBySM = true,
+        dependency = ApsUseSmb,
+        sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
+    ),
+    /**
+     * Cadence: lets "SMB always" and "SMB after carbs" work also with a BG source that has no advanced
+     * filtering. Off is the AAPS rule: those two are switched off for such a source.
+     */
+    ApsUseSmbAnySensor(
+        "enableSMB_any_sensor",
+        false,
+        KeysStrings.pref_title_aps_use_smb_any_sensor,
+        KeysStrings.pref_summary_aps_use_smb_any_sensor,
         defaultedBySM = true,
         dependency = ApsUseSmb,
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
@@ -192,34 +203,26 @@ enum class BooleanKey(
         defaultedBySM = true,
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
     ),
-    ApsUseAutoIsfWeights("openapsama_enable_autoISF", false, KeysStrings.pref_title_aps_use_autoisf_weights, KeysStrings.pref_summary_aps_use_autoisf_weights, defaultedBySM = true, sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)),
-    ApsAutoIsfSlotsEnabled(
-        "autoISF_slots_enabled",
+    // Easy tuning uses the weights without this switch (see `AutoIsfValues` in the APS plugin), so it is hidden then.
+    ApsUseAutoIsfWeights(
+        "openapsama_enable_autoISF",
         false,
-        KeysStrings.pref_title_autoisf_slots_enabled,
-        KeysStrings.pref_summary_autoisf_slots_enabled,
+        KeysStrings.pref_title_aps_use_autoisf_weights,
+        KeysStrings.pref_summary_aps_use_autoisf_weights,
         defaultedBySM = true,
+        visibility = AutoIsfVisibility.FULL_SETTINGS,
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
     ),
-    /** Own slots on Saturday, Sunday and in holiday mode. Off = the weekday slots are used every day. */
-    ApsAutoIsfWeekendSlotsEnabled(
-        "autoISF_weekend_slots_enabled",
+    /**
+     * Easy tuning: the loop takes the 15 AutoISF and SMB delivery numbers from the two sliders
+     * ([IntKey.ApsAutoIsfEasyRise], [IntKey.ApsAutoIsfEasyPlateau]) and not from the settings.
+     */
+    ApsAutoIsfEasyMode(
+        "autoISF_easy_mode",
         false,
-        KeysStrings.pref_title_autoisf_weekend_slots_enabled,
-        KeysStrings.pref_summary_autoisf_weekend_slots_enabled,
+        KeysStrings.pref_title_autoisf_easy_mode,
+        KeysStrings.pref_summary_autoisf_easy_mode,
         defaultedBySM = true,
-        dependency = ApsAutoIsfSlotsEnabled,
-        sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
-    ),
-    /** A public holiday or a vacation: the weekend slots are used on a weekday too. Stays on until switched off, see [StringKey.ApsAutoIsfHolidayUntil]. */
-    ApsAutoIsfHolidayMode(
-        "autoISF_holiday_mode",
-        false,
-        KeysStrings.pref_title_autoisf_holiday_mode,
-        KeysStrings.pref_summary_autoisf_holiday_mode,
-        defaultedBySM = true,
-        dependency = ApsAutoIsfWeekendSlotsEnabled,
-        visibility = AutoIsfVisibility.WEEKEND_SLOTS,
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
     ),
     /** On: the step rules use only the phone's own step sensor (stored like a watch would). Off: only the watch. Needs the activity permission. */
@@ -231,6 +234,20 @@ enum class BooleanKey(
         defaultedBySM = true,
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
     ),
+    /**
+     * The short form of the step rules: on = the sport guard, the longer SMB interval and the effort
+     * protection together, with the step limits of [IntKey.ApsAutoIsfStepsLevel]. Used only in the
+     * short form, see [AutoIsfStepsMode].
+     */
+    ApsAutoIsfStepsProtection(
+        "autoISF_steps_protection",
+        false,
+        KeysStrings.pref_title_autoisf_steps_protection,
+        KeysStrings.pref_summary_autoisf_steps_protection,
+        defaultedBySM = true,
+        visibility = AutoIsfVisibility.STEPS_SHORT,
+        sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
+    ),
     /** Movement stops the temp basal and the SMBs. After it, both come back to 100 % in a slow ramp. */
     ApsAutoIsfStepsSportGuard(
         "autoISF_steps_sport_guard",
@@ -238,6 +255,7 @@ enum class BooleanKey(
         KeysStrings.pref_title_autoisf_steps_sport_guard,
         KeysStrings.pref_summary_autoisf_steps_sport_guard,
         defaultedBySM = true,
+        visibility = AutoIsfVisibility.STEPS_BY_HAND,
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
     ),
     /** After activity the SMBs are spaced to at least 10 minutes, while still moving to 15. */
@@ -247,6 +265,7 @@ enum class BooleanKey(
         KeysStrings.pref_title_autoisf_steps_smb_interval,
         KeysStrings.pref_summary_autoisf_steps_smb_interval,
         defaultedBySM = true,
+        visibility = AutoIsfVisibility.STEPS_BY_HAND,
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
     ),
     /** Smaller SMBs while walking and for a while after, scaled by how hard and how long. */
@@ -256,6 +275,7 @@ enum class BooleanKey(
         KeysStrings.pref_title_autoisf_steps_effort_protection,
         KeysStrings.pref_summary_autoisf_steps_effort_protection,
         defaultedBySM = true,
+        visibility = AutoIsfVisibility.STEPS_BY_HAND,
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
     ),
     /** In the morning no SMB until the phone has counted N steps in one hour: asleep = corrections by basal only. */
@@ -264,6 +284,19 @@ enum class BooleanKey(
         false,
         KeysStrings.pref_title_autoisf_steps_wake_gate,
         KeysStrings.pref_summary_autoisf_steps_wake_gate,
+        defaultedBySM = true,
+        sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
+    ),
+    /**
+     * Picks the form of the step settings. On: the sport guard, the longer SMB interval and the effort
+     * protection each have their own switch and numbers, and [ApsAutoIsfStepsProtection] is not used.
+     * Off: the short form. A phone that never stored this is asked through [AutoIsfStepsMode].
+     */
+    ApsAutoIsfStepsByHand(
+        "autoISF_steps_by_hand",
+        false,
+        KeysStrings.pref_title_autoisf_steps_by_hand,
+        KeysStrings.pref_summary_autoisf_steps_by_hand,
         defaultedBySM = true,
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
     ),
@@ -276,6 +309,11 @@ enum class BooleanKey(
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
     ),
 
+    // Simple Mode uploads with no switch, and that is the decision, not an oversight: `defaultedBySM`
+    // hides the row and `hideParentScreenIfHidden` takes the whole Data choices screen with it. Two
+    // separate reviews have read this as a bug and proposed dropping the flags - please do not.
+    // The stored value is still honoured: both FabricPrivacyImpl classes read the raw KeyValueStore,
+    // not `Preferences.get`, so an opt-out made in Advanced mode keeps working back in Simple Mode.
     MaintenanceEnableFabric("enable_fabric2", true, KeysStrings.pref_title_maintenance_enable_fabric, defaultedBySM = true, hideParentScreenIfHidden = true),
 
     // Master-only (not a follower client): unattended settings export backs up the local config, which on a
@@ -292,19 +330,6 @@ enum class BooleanKey(
     SmsAllowRemoteCommands("smscommunicator_remotecommandsallowed", false, KeysStrings.pref_title_sms_allow_remote_commands),
     SmsReportPumpUnreachable("smscommunicator_report_pump_unreachable", true, KeysStrings.pref_title_sms_report_pump_unreachable, KeysStrings.pref_summary_sms_report_pump_unreachable),
 
-    VirtualPumpStatusUpload("virtualpump_uploadstatus", false, KeysStrings.pref_title_virtual_pump_status_upload, showInNsClientMode = false),
-    // Hardened mode forces the upload and accept settings to their defaults (upload on, accept off) and hides them,
-    // so the whole Synchronization screen disappears with them (hideParentScreenIfHidden).
-    NsClientUploadData("ns_upload", true, KeysStrings.pref_title_ns_upload_data, KeysStrings.pref_summary_ns_upload_data, showInNsClientMode = false, hideParentScreenIfHidden = true, defaultedByHardenedMode = true),
-    NsClientAcceptCgmData("ns_receive_cgm", false, KeysStrings.pref_title_ns_receive_cgm, KeysStrings.pref_summary_ns_receive_cgm, showInNsClientMode = false, hideParentScreenIfHidden = true, defaultedByHardenedMode = true),
-    NsClientAcceptProfileStore("ns_receive_profile_store", false, KeysStrings.pref_title_ns_receive_profile_store, KeysStrings.pref_summary_ns_receive_profile_store, showInNsClientMode = false, hideParentScreenIfHidden = true, defaultedByHardenedMode = true),
-    NsClientAcceptTempTarget("ns_receive_temp_target", false, KeysStrings.pref_title_ns_receive_temp_target, KeysStrings.pref_summary_ns_receive_temp_target, showInNsClientMode = false, hideParentScreenIfHidden = true, defaultedByHardenedMode = true),
-    NsClientAcceptProfileSwitch("ns_receive_profile_switch", false, KeysStrings.pref_title_ns_receive_profile_switch, KeysStrings.pref_summary_ns_receive_profile_switch, showInNsClientMode = false, hideParentScreenIfHidden = true, defaultedByHardenedMode = true),
-    NsClientAcceptInsulin("ns_receive_insulin", false, KeysStrings.pref_title_ns_receive_insulin, KeysStrings.pref_summary_ns_receive_insulin, showInNsClientMode = false, hideParentScreenIfHidden = true, defaultedByHardenedMode = true),
-    NsClientAcceptCarbs("ns_receive_carbs", false, KeysStrings.pref_title_ns_receive_carbs, KeysStrings.pref_summary_ns_receive_carbs, showInNsClientMode = false, hideParentScreenIfHidden = true, defaultedByHardenedMode = true),
-    NsClientAcceptTherapyEvent("ns_receive_therapy_events", false, KeysStrings.pref_title_ns_receive_therapy_event, KeysStrings.pref_summary_ns_receive_therapy_event, showInNsClientMode = false, hideParentScreenIfHidden = true, defaultedByHardenedMode = true),
-    NsClientAcceptRunningMode("ns_receive_running_mode", false, KeysStrings.pref_title_ns_receive_running_mode, KeysStrings.pref_summary_ns_receive_running_mode, showInNsClientMode = false, hideParentScreenIfHidden = true, defaultedByHardenedMode = true),
-    NsClientAcceptTbrEb("ns_receive_tbr_eb", false, KeysStrings.pref_title_ns_receive_tbr_eb, KeysStrings.pref_summary_ns_receive_tbr_eb, showInNsClientMode = false, engineeringModeOnly = true, defaultedByHardenedMode = true),
     NsClientNotificationsFromAlarms("ns_alarms", false, KeysStrings.pref_title_ns_notifications_from_alarms, calculatedDefaultValue = true),
     NsClientNotificationsFromAnnouncements("ns_announcements", false, KeysStrings.pref_title_ns_notifications_from_announcements, calculatedDefaultValue = true),
     NsClientUseCellular("ns_cellular", true, KeysStrings.pref_title_ns_use_cellular),
@@ -320,25 +345,21 @@ enum class BooleanKey(
     NsClientCreateAnnouncementsFromErrors("ns_create_announcements_from_errors", false, KeysStrings.pref_title_ns_create_announcements_from_errors, calculatedDefaultValue = true, showInNsClientMode = false),
     NsClientCreateAnnouncementsFromCarbsReq("ns_create_announcements_from_carbs_req", false, KeysStrings.pref_title_ns_create_announcements_from_carbs_req, calculatedDefaultValue = true, showInNsClientMode = false),
     NsClientSlowSync("ns_sync_slow", false, KeysStrings.pref_title_ns_slow_sync),
-    // Client control and hardened mode both ride the WebSocket, so simple mode and hardened mode keep it on.
-    NsClient3UseWs("ns_use_ws", true, KeysStrings.pref_title_ns_use_ws, KeysStrings.pref_summary_ns_use_ws, defaultedBySM = true, defaultedByHardenedMode = true),
-    // The master's "allow client control" switch, and with it hardened mode (see Preferences.hardenedMode).
-    // The stored name is still ns_allow_client_control, so stored values, the sync wire and older clients do not change.
-    HardenedMode(
+    // The master's "Allow client control" switch: off, the master takes no commands from paired clients.
+    // Off by default, also in simple mode: while it is on, the master keeps a WebSocket to Nightscout open
+    // (NSClientV3Plugin.websocketNeeded), which uses battery. 4.0 turned it on in simple mode but stored the
+    // value when a client was paired, so a master with paired clients keeps it on.
+    AllowClientControl(
         "ns_allow_client_control", false,
         KeysStrings.pref_title_ns_allow_client_control, KeysStrings.pref_summary_ns_allow_client_control,
-        // The rich stop/allow-communication switch lives on the Authorized clients screen; it is ALSO exposed in a
-        // "Remote control" category on the NSCv3 settings screen (NSClientV3Plugin.getPreferenceScreenContent) so it
-        // is reachable from search. Default OFF, but ON in simple mode (resolved in PreferencesImpl.calculatedDefaultValue).
-        // Simple mode forces it on (defaultedBySM), so the switch is hidden there. Hidden on a client.
-        calculatedDefaultValue = true, defaultedBySM = true, showInNsClientMode = false,
-        // Remote control rides the WebSocket — hide the toggle (and its single-item "Remote control" parent category)
-        // when WS is off, and on a client where the key is already hidden (so the category never shows empty).
-        dependency = NsClient3UseWs, hideParentScreenIfHidden = true,
+        // The rich switch lives on the Authorized clients screen; it is ALSO in a "Remote control" category on the
+        // NSCv3 settings screen (NSClientV3Plugin.getPreferenceScreenContent), so search finds it. Hidden on a client.
+        showInNsClientMode = false,
+        // Hide the single-item "Remote control" parent category with the toggle on a client, so the category never
+        // shows empty.
+        hideParentScreenIfHidden = true,
         // Synced master→client (MasterOnly — the client mirrors, never pushes back) so a paired client knows
-        // whether the master is accepting commands and can gate its UI. Published like every other cold key:
-        // the stored value, else the computed default. Simple mode is synced too, so the client applies the same
-        // simple-mode rule and gets the same answer as the master.
+        // whether the master is accepting commands and can gate its UI.
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.MasterOnly)
     ),
     OpenHumansWifiOnly("oh_wifi_only", true, KeysStrings.pref_title_openhumans_wifi_only),

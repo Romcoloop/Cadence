@@ -16,6 +16,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
@@ -24,6 +26,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.core.app.ActivityCompat
@@ -96,13 +99,13 @@ import app.aaps.implementation.plugin.PluginPermissionsImpl
 import app.aaps.implementation.protection.BiometricCheck
 import app.aaps.plugins.automation.AutomationRuntime
 import app.aaps.plugins.configuration.setupwizard.SWDefinition
-import app.aaps.plugins.source.DexcomPlugin
-import app.aaps.plugins.source.activities.RequestDexcomPermissionActivity
 import app.aaps.settingsstore.AndroidStorage
 import app.aaps.settingsstore.SettingsUnreadableActivity
 import app.aaps.ui.compose.configuration.ConfigurationViewModel
 import app.aaps.ui.compose.insulinManagement.InsulinManagementViewModel
 import app.aaps.ui.compose.loopSheet.LoopActionViewModel
+import app.aaps.ui.compose.main.AppLockGate
+import app.aaps.ui.compose.main.AppLockState
 import app.aaps.ui.compose.main.MainViewModel
 import app.aaps.ui.compose.main.OverviewScreen
 import app.aaps.ui.compose.maintenance.ImportViewModel
@@ -399,9 +402,6 @@ class ComposeMainActivity : MetroAppCompatActivity() {
                                     permissionsSnackbarHostState.showSnackbar(getString(app.aaps.ui.R.string.permission_directory_picker_error))
                                 }
 
-                            effect.group.permissions.contains(DexcomPlugin.PERMISSION)                                  ->
-                                startActivity(Intent(this@ComposeMainActivity, RequestDexcomPermissionActivity::class.java))
-
                             effect.group.permissions.contains(Manifest.permission.POST_NOTIFICATIONS)                   ->
                                 startActivity(
                                     Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
@@ -452,7 +452,8 @@ class ComposeMainActivity : MetroAppCompatActivity() {
             }
         }
 
-        if (permState.showSheet) {
+        // A sheet is a window of its own, so the lock cover cannot hide it
+        if (permState.showSheet && appLock.value == AppLockState.OPEN) {
             PermissionsSheet(
                 items = permState.items,
                 snackbarHostState = permissionsSnackbarHostState,
@@ -461,11 +462,21 @@ class ComposeMainActivity : MetroAppCompatActivity() {
             )
         }
 
-        val state by mainViewModel.uiState.collectAsStateWithLifecycle()
+        AppLockGate(
+            state = appLock.value,
+            refusedMessage = stringResource(R.string.authorizationfailed),
+            onRefused = { finish() }
+        ) {
+            AppNavHost(navController)
+        }
+    }
 
+    @Composable
+    private fun AppNavHost(navController: NavHostController) {
         NavHost(
             navController = navController,
-            startDestination = AppRoute.Main.route
+            startDestination = AppRoute.Main.route,
+            modifier = Modifier.background(MaterialTheme.colorScheme.background)
         ) {
             appNavGraph(
                 navController = navController,
@@ -539,7 +550,6 @@ class ComposeMainActivity : MetroAppCompatActivity() {
                         commandQueue = commandQueue,
                         pumpCommunicationStatus = pumpCommunicationStatus,
                         appName = stringResource(R.string.app_name),
-                        authorizationFailedMessage = stringResource(R.string.authorizationfailed),
                         onNavigate = { request -> handleNavigationRequest(request, navController) },
                         onSearchResultClick = { entry -> handleSearchResultClick(entry, navController) },
                         onNotificationActionClick = { notification -> handleNotificationAction(notification.id, navController) },
@@ -573,8 +583,7 @@ class ComposeMainActivity : MetroAppCompatActivity() {
                             startActivity(intent)
                         },
                         onRecreateActivity = { recreate() },
-                        onAuthorizationFailed = { finish() },
-                        autoShowNotificationSheet = _autoShowNotifications.value,
+                        autoShowNotificationSheet = _autoShowNotifications.value && appLock.value == AppLockState.OPEN,
                         onAutoShowConsumed = { _autoShowNotifications.value = false }
                     )
                 },
@@ -585,6 +594,9 @@ class ComposeMainActivity : MetroAppCompatActivity() {
 
     private var isProtectionCheckActive = false
 
+    /** Starts covered, so nothing is readable in the frames before the first check. */
+    private val appLock = mutableStateOf(AppLockState.CHECKING)
+
     private fun refreshOnResume() {
         manageViewModel.refreshState()
         permissionsViewModel.refresh()
@@ -593,11 +605,11 @@ class ComposeMainActivity : MetroAppCompatActivity() {
         }
         if (!isProtectionCheckActive) {
             isProtectionCheckActive = true
+            // Covered before asking, or the app is readable behind the prompt
+            appLock.value = AppLockState.CHECKING
             protectionCheck.requestProtection(ProtectionCheck.Protection.APPLICATION) { result ->
                 isProtectionCheckActive = false
-                if (result != ProtectionResult.GRANTED) {
-                    mainViewModel.setShowAuthFailedDialog(true)
-                }
+                appLock.value = if (result == ProtectionResult.GRANTED) AppLockState.OPEN else AppLockState.REFUSED
             }
         }
     }

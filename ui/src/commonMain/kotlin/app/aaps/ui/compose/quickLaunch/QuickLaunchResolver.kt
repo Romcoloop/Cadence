@@ -3,6 +3,7 @@ package app.aaps.ui.compose.quickLaunch
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.ui.graphics.vector.ImageVector
+import app.aaps.core.data.format.NumberFormat
 import app.aaps.core.data.model.TT
 import app.aaps.core.interfaces.InterfacesStrings
 import app.aaps.core.interfaces.automation.Automation
@@ -66,8 +67,28 @@ class QuickLaunchResolver(
             label = resolveLabel(action),
             icon = icon,
             enabled = true,
-            description = resolveDescription(action)
+            description = resolveDescription(action),
+            tileText = resolveTileText(action)
         )
+    }
+
+    /**
+     * Cadence: the amount of a QuickWizard button as a short number, for its tile on the toolbar.
+     * It is the insulin of an insulin button, and the carbs of a wizard button or a carbs button.
+     * Null for every other action, and for a button that has no amount.
+     *
+     * The number has no unit: the tile is small, and the colour of the tile says insulin or carbs.
+     * The tooltip and the confirmation show the amount with its unit.
+     */
+    fun resolveTileText(action: QuickLaunchAction): String? {
+        if (action !is QuickLaunchAction.QuickWizardAction) return null
+        val entry = quickWizard.get(action.guid) ?: return null
+        return when (entry.mode()) {
+            QuickWizardMode.INSULIN -> entry.insulin().takeIf { it > 0.0 }?.let { TILE_NUMBER.format(it) }
+
+            QuickWizardMode.CARBS,
+            QuickWizardMode.WIZARD  -> entry.carbs().takeIf { it > 0 }?.let { TILE_NUMBER.format(it) }
+        }
     }
 
     private fun resolveIcon(action: QuickLaunchAction): ImageVector = when (action) {
@@ -233,5 +254,11 @@ class QuickLaunchResolver(
             if (percentage != null && duration != null) rh.gs(CoreUiStrings.value_with_unit, percentage, duration)
             else percentage ?: duration
         return details?.let { rh.gs(CoreUiStrings.value_with_unit, action.profileName, it) } ?: action.profileName
+    }
+
+    private companion object {
+
+        /** Cadence: the number on a tile. At most two decimals, and no zeros at the end: 3, 1.5, 2.25. */
+        val TILE_NUMBER = NumberFormat(minFractionDigits = 0, maxFractionDigits = 2)
     }
 }

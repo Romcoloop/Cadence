@@ -1,9 +1,9 @@
-# Cadence: AutoISF with slots and a tuning card
+# Cadence: AutoISF with a tuning card
 
-Cadence is a build of AndroidAPS with four changes to the **OpenAPS AutoISF** plugin: blended BG for
-bg_ISF, meal times, **slots** (own AutoISF and SMB values for each
-meal, for the weekend and for the night) and an **AutoISF log analysis** card that suggests settings
-from the phone's logs. Nothing changes a value on its own.
+Cadence is a build of AndroidAPS with changes to the **OpenAPS AutoISF** plugin: blended BG for
+bg_ISF, an **AutoISF log analysis** card that suggests settings from the phone's logs, and **easy
+tuning** (two sliders instead of the 15 AutoISF numbers, off by default). Nothing changes a value on
+its own.
 
 **First start.** Auto ISF is your own choice and your own risk. AAPS keeps it behind *engineering
 mode*, and Cadence keeps that barrier. After the install Auto ISF is not in the list of algorithms,
@@ -16,7 +16,8 @@ in the Configuration, and Simple mode off. The manual has them at its start:
   (English) · [docs/autoisf-fork.sk.md](https://github.com/Romcoloop/Cadence/blob/main/docs/autoisf-fork.sk.md) (slovensky)
 * **Branch to build and install:** `main` (workflow "AutoISF APK" under Actions). It also has step
   counting with the phone and three step rules from OpenAPS AIMI (sport guard, SMB spacing after
-  activity, effort protection), all off by default - see chapter 8 of the manual.
+  activity, effort protection), all off by default. One switch, **Activity protection**, turns the
+  three on together, and each can also be set by hand - see chapter 6 of the manual.
 * Everything else is upstream AndroidAPS, see below. Use it at your own risk, as with any AAPS build.
 
 ## How this fork is checked

@@ -1,5 +1,6 @@
 package app.aaps.ui.compose.quickLaunch
 
+import app.aaps.core.data.format.NumberFormat
 import app.aaps.core.data.model.RM
 import app.aaps.core.data.model.Scene
 import app.aaps.core.data.model.SceneAction
@@ -18,6 +19,7 @@ import app.aaps.core.keys.StringNonKey
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.objects.wizard.QuickWizard
 import app.aaps.core.objects.wizard.QuickWizardEntry
+import app.aaps.core.objects.wizard.QuickWizardMode
 import app.aaps.shared.tests.generatedTextResolver
 import app.aaps.ui.compose.navigation.ElementAvailability
 import com.google.common.truth.Truth.assertThat
@@ -160,5 +162,66 @@ internal class QuickLaunchResolverTest {
 
         assertThat(sut.isValid(QuickLaunchAction.Fill)).isFalse()
         assertThat(sut.isValid(QuickLaunchAction.BatteryChange)).isTrue()
+    }
+
+    // Cadence: all insulin buttons have the same icon, so the tile shows the amount of the button.
+    // The expected text comes from the same number format, because the decimal sign follows the locale.
+    private val tileNumber = NumberFormat(minFractionDigits = 0, maxFractionDigits = 2)
+
+    private fun quickWizardEntry(mode: QuickWizardMode, insulin: Double = 0.0, carbs: Int = 0): QuickWizardEntry {
+        val entry = mock<QuickWizardEntry>()
+        whenever(entry.mode()).thenReturn(mode)
+        whenever(entry.insulin()).thenReturn(insulin)
+        whenever(entry.carbs()).thenReturn(carbs)
+        return entry
+    }
+
+    @Test
+    fun `tile text of an insulin QuickWizard entry is its insulin without zeros at the end`() {
+        val small = quickWizardEntry(QuickWizardMode.INSULIN, insulin = 1.5)
+        val large = quickWizardEntry(QuickWizardMode.INSULIN, insulin = 3.0)
+        val fine = quickWizardEntry(QuickWizardMode.INSULIN, insulin = 2.25)
+        whenever(quickWizard.get("small")).thenReturn(small)
+        whenever(quickWizard.get("large")).thenReturn(large)
+        whenever(quickWizard.get("fine")).thenReturn(fine)
+
+        assertThat(sut.resolveTileText(QuickLaunchAction.QuickWizardAction("small"))).isEqualTo(tileNumber.format(1.5))
+        assertThat(sut.resolveTileText(QuickLaunchAction.QuickWizardAction("large"))).isEqualTo("3")
+        assertThat(sut.resolveTileText(QuickLaunchAction.QuickWizardAction("fine"))).isEqualTo(tileNumber.format(2.25))
+    }
+
+    @Test
+    fun `tile text of a carbs or wizard QuickWizard entry is its carbs`() {
+        val carbs = quickWizardEntry(QuickWizardMode.CARBS, carbs = 36)
+        val wizard = quickWizardEntry(QuickWizardMode.WIZARD, carbs = 12)
+        whenever(quickWizard.get("carbs")).thenReturn(carbs)
+        whenever(quickWizard.get("wizard")).thenReturn(wizard)
+
+        assertThat(sut.resolveTileText(QuickLaunchAction.QuickWizardAction("carbs"))).isEqualTo("36")
+        assertThat(sut.resolveTileText(QuickLaunchAction.QuickWizardAction("wizard"))).isEqualTo("12")
+    }
+
+    @Test
+    fun `a QuickWizard entry without an amount and every other action have no tile text`() {
+        val empty = quickWizardEntry(QuickWizardMode.INSULIN, insulin = 0.0)
+        whenever(quickWizard.get("empty")).thenReturn(empty)
+        whenever(quickWizard.get("gone")).thenReturn(null)
+
+        assertThat(sut.resolveTileText(QuickLaunchAction.QuickWizardAction("empty"))).isNull()
+        assertThat(sut.resolveTileText(QuickLaunchAction.QuickWizardAction("gone"))).isNull()
+        assertThat(sut.resolveTileText(QuickLaunchAction.Fill)).isNull()
+        assertThat(sut.resolveTileText(QuickLaunchAction.SceneAction("s1"))).isNull()
+    }
+
+    @Test
+    fun `the resolved item of a QuickWizard entry has the tile text`() {
+        val entry = quickWizardEntry(QuickWizardMode.INSULIN, insulin = 3.0)
+        whenever(entry.buttonText()).thenReturn("Large")
+        whenever(quickWizard.get("large")).thenReturn(entry)
+
+        val item = sut.resolveItem(QuickLaunchAction.QuickWizardAction("large"))
+
+        assertThat(item.label).isEqualTo("Large")
+        assertThat(item.tileText).isEqualTo("3")
     }
 }

@@ -34,6 +34,9 @@
     <string name="max_basal_multiplier">max basal multiplier</string>
     <string name="max_daily_basal_multiplier">max daily basal multiplier</string>
     <string name="smb_disabled_in_preferences">SMB disabled in preferences</string>
+    <string name="smb_disabled_by_scene" comment="%1$s=name of the running scene. Why SMB is not given now. Example: SMB turned off by scene Sport">SMB turned off by scene %1$s</string>
+    <string name="smb_scene_turns_on" comment="%1$s=name of the running scene. Shown under the Enable SMB setting while a scene decides SMB. Example: Scene Sport turns SMB on. This setting applies again when the scene ends.">Scene %1$s turns SMB on. This setting applies again when the scene ends.</string>
+    <string name="smb_scene_turns_off" comment="%1$s=name of the running scene. Shown under the Enable SMB setting while a scene decides SMB. Example: Scene Sport turns SMB off. This setting applies again when the scene ends.">Scene %1$s turns SMB off. This setting applies again when the scene ends.</string>
     <string name="uam_disabled_in_preferences">UAM disabled in preferences</string>
     <string name="autosens_disabled_in_preferences">Autosens disabled in preferences</string>
 
@@ -113,41 +116,16 @@
     <!--    autoISF -->
     <string name="autoISF_settings_title">AutoISF settings</string>
     <string name="smb_delivery_settings_title">SMB delivery settings</string>
+    <string name="autoisf_smb_sensitivity_title">SMB and sensitivity</string>
 
-    <!--    autoISF meal slots -->
-    <string name="autoisf_slots_title">Slot times</string>
-    <string name="autoisf_slots_summary">All the times in one place: weekday meals, weekend meals and night, holiday mode and the copy buttons. The values of every slot are in the sections below, named Slot values</string>
-    <string name="autoisf_slot_breakfast">Breakfast slot</string>
-    <string name="autoisf_slot_lunch">Lunch slot</string>
-    <string name="autoisf_slot_dinner">Dinner slot</string>
-    <string name="autoisf_slot_night">Night slot</string>
-    <string name="autoisf_slot_breakfast_weekend">Breakfast slot (weekend)</string>
-    <string name="autoisf_slot_lunch_weekend">Lunch slot (weekend)</string>
-    <string name="autoisf_slot_dinner_weekend">Dinner slot (weekend)</string>
-    <string name="autoisf_slot_values_breakfast">Slot values: Breakfast (weekday)</string>
-    <string name="autoisf_slot_values_lunch">Slot values: Lunch (weekday)</string>
-    <string name="autoisf_slot_values_dinner">Slot values: Dinner (weekday)</string>
-    <string name="autoisf_slot_values_breakfast_weekend">Slot values: Breakfast (weekend)</string>
-    <string name="autoisf_slot_values_lunch_weekend">Slot values: Lunch (weekend)</string>
-    <string name="autoisf_slot_values_dinner_weekend">Slot values: Dinner (weekend)</string>
-    <string name="autoisf_slot_values_night">Slot values: Night (every day)</string>
     <string name="autoisf_steps_title">Steps and activity</string>
     <string name="autoisf_steps_summary">Pick the step source (phone or watch), and make dosing more careful during and after activity</string>
     <string name="permission_steps_title">Physical activity</string>
     <string name="permission_steps_description">AutoISF reads the step sensor of the phone to see when you are active, so it can give less insulin during and after a walk.</string>
-    <string name="autoisf_slots_copy_global">Copy global values to all slots</string>
-    <string name="autoisf_slots_copy_global_summary">Writes the global AutoISF and SMB delivery values into every slot: weekday meals, weekend meals and night. Use it once to start, then change only what should differ. The slot times are not changed.</string>
-    <string name="autoisf_slots_copy_global_confirm">Values already set in all slots will be overwritten by the global values. Continue?</string>
-    <string name="autoisf_slots_copy_global_to_night">Copy global values to the night slot</string>
-    <string name="autoisf_slots_copy_global_to_night_summary">Writes the global AutoISF and SMB delivery values into the night slot only. The meal slots and the night time are not changed. Use it as a start, then make the night milder by hand.</string>
-    <string name="autoisf_slots_copy_global_to_night_confirm">Values already set in the night slot will be overwritten by the global values. Continue?</string>
-    <string name="autoisf_slots_copy_weekday_to_weekend">Copy weekday slots to weekend</string>
-    <string name="autoisf_slots_copy_weekday_to_weekend_summary">Writes the values of the weekday breakfast, lunch and dinner slots into the weekend slots. A good start before the weekend slots are tuned. The weekend meal times are not changed.</string>
-    <string name="autoisf_slots_copy_weekday_to_weekend_confirm">Values already set in the three weekend slots will be overwritten by the weekday slot values. Continue?</string>
 
     <!--    autoISF log analysis -->
     <string name="autoisf_log_analysis">AutoISF log analysis</string>
-    <string name="autoisf_log_analysis_info">Looks at the last hours you choose (1 to 24, slide or tap 3 h or 6 h) in the AAPS log, whatever happened in them, and shows what AutoISF did and the values it used. A suggestion is made only when all runs used the values of one slot. It is careful, but it comes from a few hours only and it is just a help: you decide.</string>
+    <string name="autoisf_log_analysis_info">Looks at the last hours you choose in the AAPS log, whatever happened in them: tap 3 h or 6 h, or slide to 1 to 24 hours and tap Analyze. It shows what to change, and under Details what AutoISF did and the values it used. A suggestion is careful, but it comes from a few hours only and it is just a help: you decide.</string>
     <string name="autoisf_log_analyze">Analyze</string>
     <string name="autoisf_log_hours" comment="The number of hours that are analyzed, on a button and as a label. %1$d=number of hours. Example: 3 h">%1$d h</string>
     <string name="autoisf_log_running">Reading the logs…</string>
@@ -174,24 +152,57 @@
     <string name="autoisf_log_apply">Apply</string>
     <string name="autoisf_log_applied">Applied</string>
     <string name="autoisf_log_saved">Saved. Watch the next meals before you change more.</string>
-    <string name="autoisf_log_apply_confirm_slot" comment="%1$s=name of the setting, %2$s=current value, %3$s=new value, %4$s=name of the meal slot. Example: Change autoISF max from 1.60 to 1.70 in Lunch slot?">Change %1$s from %2$s to %3$s in %4$s? The suggestion comes from a few hours only. The loop will use the new value at the next run inside this slot time.</string>
+    <string name="autoisf_log_apply_confirm" comment="%1$s=name of the setting, %2$s=current value, %3$s=new value. Example: Change autoISF max from 1.60 to 1.70?">Change %1$s from %2$s to %3$s? The suggestion comes from a few hours only. The loop will use the new value at the next run.</string>
     <string name="autoisf_log_meal_peak">Peak</string>
     <string name="autoisf_log_meal_above" comment="%1$s=how far above target, with sign, in the user's BG unit. Example: Time above target +2.0">Time above target %1$s</string>
     <string name="autoisf_log_meal_end">BG above target at the end</string>
     <string name="autoisf_log_meal_max_limited">Runs cut by autoISF_max</string>
     <string name="autoisf_log_meal_smb_at_max">SMBs as big as maxBolus</string>
     <string name="autoisf_log_meal_driver">Strongest factor</string>
-    <string name="autoisf_log_meal_title" comment="%1$s=name of the slot or Last 3 hours, %2$s=date, %3$s=time of the first run, %4$s=time of the last run. Example: Lunch slot, 3.11., 14:00 – 17:00">%1$s, %2$s, %3$s – %4$s</string>
+    <string name="autoisf_log_meal_title" comment="%1$s=the hours looked at, %2$s=date, %3$s=time of the first run, %4$s=time of the last run. Example: Last 3 h, 3.11., 14:00 – 17:00">%1$s, %2$s, %3$s – %4$s</string>
     <string name="autoisf_log_no_recent_runs" comment="%1$d=number of hours. Example: 3">The log has too few loop runs in the last %1$d hours. Is the loop running?</string>
     <string name="autoisf_log_meal_peak_value" comment="%1$s=peak BG with unit, %2$s=time of the peak, %3$s=how far above target, with sign. Example: 12.4 mmol/l at 13:20 (+7.0)">%1$s at %2$s (%3$s)</string>
     <string name="autoisf_log_meal_low_time" comment="%1$s=the low limit with unit. Example: Time under 3.9 mmol/l">Time under %1$s</string>
     <string name="autoisf_log_meal_temp_target">A temp target was active in this time, so no suggestion is made.</string>
     <string name="autoisf_log_meal_incomplete">The log does not cover all of this time, so no suggestion is made.</string>
-    <string name="autoisf_log_global_values">Global values</string>
     <string name="autoisf_log_title_recent" comment="%1$d=number of hours. Example: Last 3 h">Last %1$d h</string>
-    <string name="autoisf_log_parameters_of" comment="%1$s=the slot in use now, or Global values. Example: Values in use now: Lunch slot">Values in use now: %1$s</string>
-    <string name="autoisf_log_mixed_values">In this time the loop used more than one set of values (several slots, or the global values), so there is no suggestion.</string>
-    <string name="autoisf_log_slots_off">This slot is off (meal slot settings or separate weekend slots), so the loop does not use its values. Switch them on in the AutoISF settings to get suggestions for this slot.</string>
+    <string name="autoisf_log_parameters_now">Values in use now</string>
+    <string name="autoisf_log_values_changed">The AutoISF settings stored now are not the ones the last loop run used, so no suggestion is made. Run the analysis again after the next loop run.</string>
+    <string name="autoisf_log_easy_no_step">Easy tuning is on. Nothing in this time says that a slider should move.</string>
+    <string name="autoisf_log_meal_button" comment="%1$s=text of the QuickWizard button that is in force as a meal button now, or the name of the Insulin dialog. Example: The meal button Lunch is in force now, so the loop does not use the sliders.">The meal button %1$s is in force now, so the loop does not use the sliders. The analysis suggests no step of a slider.</string>
+    <string name="autoisf_log_easy_left" comment="A suggestion to move a slider of easy tuning one step to the left. %1$s=the step now, %2$s=the new step. Example: One step to the left (milder): +1 → 0">One step to the left (milder): %1$s → %2$s</string>
+    <string name="autoisf_log_easy_right" comment="A suggestion to move a slider of easy tuning one step to the right. %1$s=the step now, %2$s=the new step. Example: One step to the right (harder): 0 → +1">One step to the right (harder): %1$s → %2$s</string>
+    <string name="autoisf_log_easy_apply_confirm" comment="%1$s=name of the slider, %2$s=the step now, %3$s=the new step. Example: Move the slider Rise from +1 to 0?">Move the slider %1$s from %2$s to %3$s? The suggestion comes from a few hours only. The loop will use the new step at the next run.</string>
+    <string name="autoisf_log_easy_reason_rise_lows" comment="%1$d=number of such SMBs, %2$d=number of all SMBs before a low">%1$d of %2$d SMBs before a low (or a predicted low) came while glucose rose fast, and the rise did not go on.</string>
+    <string name="autoisf_log_easy_reason_plateau_lows" comment="%1$d=number of such SMBs, %2$d=number of all SMBs before a low">%1$d of %2$d SMBs before a low (or a predicted low) came because glucose was high, not because it rose.</string>
+    <string name="autoisf_log_easy_reason_plateau_highs" comment="%1$d=number of such loop runs, %2$d=number of all loop runs with high glucose">No lows in this time. In %1$d of %2$d loop runs with high glucose, the height of glucose was what the loop acted on most.</string>
+    <string name="autoisf_log_details" comment="Title of a row that opens the facts and the values behind a suggestion">Details</string>
     <string name="autoisf_log_changed_meanwhile">This setting was changed after the analysis. Nothing was saved. Run the analysis again.</string>
+
+    <!--    autoISF easy tuning card -->
+    <string name="autoisf_easy_title_steps" comment="Title of the card with the two sliders. %1$s=step of the slider Rise, %2$s=step of the slider Plateau. Example: Easy tuning: Rise +2, Plateau 0">Easy tuning: Rise %1$s, Plateau %2$s</string>
+    <string name="autoisf_easy_title_off">Easy tuning (off)</string>
+    <string name="autoisf_easy_off_info">Easy tuning is off, so the sliders do nothing. Switch it on at the top of the AutoISF settings.</string>
+    <string name="autoisf_easy_rise">Rise</string>
+    <string name="autoisf_easy_rise_info">How hard to act while glucose climbs.</string>
+    <string name="autoisf_easy_plateau">Plateau</string>
+    <string name="autoisf_easy_plateau_info">How hard to act while glucose stays high.</string>
+    <string name="autoisf_easy_milder">Milder</string>
+    <string name="autoisf_easy_harder">Harder</string>
+    <string name="autoisf_easy_info">The loop uses a new step at its next run. A slider stays where you put it until you move it again. With Easy tuning switched off, the values of the full settings apply.</string>
+    <string name="autoisf_easy_reset">Both to 0</string>
+    <string name="autoisf_easy_title_meal" comment="Title of the card with the two sliders while a meal button is in force. %1$s=text of the QuickWizard button or the name of the Insulin dialog, %2$s=its step of Rise, %3$s=its step of Plateau. Example: Meal button Lunch: Rise +4, Plateau +2">Meal button %1$s: Rise %2$s, Plateau %3$s</string>
+    <string name="autoisf_easy_meal_info" comment="%1$s=time of day when the meal button ends. Example: The loop uses the steps of this meal button until 13:45.">The loop uses the steps of this meal button until %1$s. Then the sliders apply again. If you move a slider, its step applies at once.</string>
+    <string name="autoisf_easy_meal_end" comment="Button that ends the meal button in force. The sliders apply again after it.">End now</string>
+
+    <!--    autoISF meal buttons card -->
+    <string name="autoisf_meal_title">Meal buttons</string>
+    <string name="autoisf_meal_info">The Insulin dialog and a QuickWizard button can also set Rise and Plateau for a time. Switch a line on here and set its two steps. After you give a bolus that way, the loop uses these steps and not the steps of the sliders. When the time ends, the sliders apply again.</string>
+    <string name="autoisf_meal_easy_off">Easy tuning is off, so the meal buttons do nothing.</string>
+    <string name="autoisf_meal_minutes" comment="Label of a number of minutes. The steps of a meal button stay in force for this long after its use.">Keep the steps for</string>
+    <string name="autoisf_meal_none">There is no QuickWizard button. Make one in AAPS: open Manage, then QuickWizard.</string>
+    <string name="autoisf_meal_button_label" comment="One QuickWizard button in a list. %1$s=text of the button, %2$s=its insulin or its carbs with the unit. Example: Lunch (3.00 U)">%1$s (%2$s)</string>
+    <string name="autoisf_meal_insulin_dialog" comment="Name of one line in the list of meal buttons, and of the meal button in force: the dialog of AAPS where the user types the units of a bolus.">Insulin dialog</string>
+    <string name="autoisf_meal_insulin_dialog_info">Each bolus from the Insulin dialog of AAPS counts as a use, with any dose. A correction bolus counts too.</string>
 
 </resources>

@@ -360,103 +360,6 @@ enum class IntKey(
         unitType = UnitType.MGDL,
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
     ),
-    // AutoISF meal slots: one copy of the global value for breakfast, lunch and dinner.
-    // Used by the AutoISF plugin instead of the global key while the slot is active.
-    ApsAutoIsfSlotBreakfastIobThPercent(
-        key = "autoISF_slot_breakfast_iob_threshold_percent",
-        defaultValue = 100,
-        min = 10,
-        max = 100,
-        title = KeysStrings.pref_title_iob_threshold_percent,
-        summary = KeysStrings.openapsama_iob_threshold_percent_summary,
-        defaultedBySM = true,
-        dependency = BooleanKey.ApsAutoIsfSlotsEnabled,
-        hideParentScreenIfHidden = true,
-        unitType = UnitType.PERCENT,
-        sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
-    ),
-    ApsAutoIsfSlotLunchIobThPercent(
-        key = "autoISF_slot_lunch_iob_threshold_percent",
-        defaultValue = 100,
-        min = 10,
-        max = 100,
-        title = KeysStrings.pref_title_iob_threshold_percent,
-        summary = KeysStrings.openapsama_iob_threshold_percent_summary,
-        defaultedBySM = true,
-        dependency = BooleanKey.ApsAutoIsfSlotsEnabled,
-        hideParentScreenIfHidden = true,
-        unitType = UnitType.PERCENT,
-        sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
-    ),
-    ApsAutoIsfSlotDinnerIobThPercent(
-        key = "autoISF_slot_dinner_iob_threshold_percent",
-        defaultValue = 100,
-        min = 10,
-        max = 100,
-        title = KeysStrings.pref_title_iob_threshold_percent,
-        summary = KeysStrings.openapsama_iob_threshold_percent_summary,
-        defaultedBySM = true,
-        dependency = BooleanKey.ApsAutoIsfSlotsEnabled,
-        hideParentScreenIfHidden = true,
-        unitType = UnitType.PERCENT,
-        sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
-    ),
-    // AutoISF meal slots, weekend and night: the same copies for Saturday/Sunday/holiday and for the night.
-    ApsAutoIsfSlotNightIobThPercent(
-        key = "autoISF_slot_night_iob_threshold_percent",
-        defaultValue = 100,
-        min = 10,
-        max = 100,
-        title = KeysStrings.pref_title_iob_threshold_percent,
-        summary = KeysStrings.openapsama_iob_threshold_percent_summary,
-        defaultedBySM = true,
-        dependency = BooleanKey.ApsAutoIsfSlotsEnabled,
-        hideParentScreenIfHidden = true,
-        unitType = UnitType.PERCENT,
-        sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
-    ),
-    ApsAutoIsfSlotBreakfastWeekendIobThPercent(
-        key = "autoISF_slot_breakfast_we_iob_threshold_percent",
-        defaultValue = 100,
-        min = 10,
-        max = 100,
-        title = KeysStrings.pref_title_iob_threshold_percent,
-        summary = KeysStrings.openapsama_iob_threshold_percent_summary,
-        defaultedBySM = true,
-        dependency = BooleanKey.ApsAutoIsfWeekendSlotsEnabled,
-        hideParentScreenIfHidden = true,
-        visibility = AutoIsfVisibility.WEEKEND_SLOTS,
-        unitType = UnitType.PERCENT,
-        sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
-    ),
-    ApsAutoIsfSlotLunchWeekendIobThPercent(
-        key = "autoISF_slot_lunch_we_iob_threshold_percent",
-        defaultValue = 100,
-        min = 10,
-        max = 100,
-        title = KeysStrings.pref_title_iob_threshold_percent,
-        summary = KeysStrings.openapsama_iob_threshold_percent_summary,
-        defaultedBySM = true,
-        dependency = BooleanKey.ApsAutoIsfWeekendSlotsEnabled,
-        hideParentScreenIfHidden = true,
-        visibility = AutoIsfVisibility.WEEKEND_SLOTS,
-        unitType = UnitType.PERCENT,
-        sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
-    ),
-    ApsAutoIsfSlotDinnerWeekendIobThPercent(
-        key = "autoISF_slot_dinner_we_iob_threshold_percent",
-        defaultValue = 100,
-        min = 10,
-        max = 100,
-        title = KeysStrings.pref_title_iob_threshold_percent,
-        summary = KeysStrings.openapsama_iob_threshold_percent_summary,
-        defaultedBySM = true,
-        dependency = BooleanKey.ApsAutoIsfWeekendSlotsEnabled,
-        hideParentScreenIfHidden = true,
-        visibility = AutoIsfVisibility.WEEKEND_SLOTS,
-        unitType = UnitType.PERCENT,
-        sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
-    ),
     ApsAutoIsfIobThPercent(
         key = "iob_threshold_percent",
         defaultValue = 100,
@@ -465,7 +368,56 @@ enum class IntKey(
         title = KeysStrings.pref_title_iob_threshold_percent,
         summary = KeysStrings.openapsama_iob_threshold_percent_summary,
         defaultedBySM = true,
+        hideParentScreenIfHidden = true,
+        visibility = AutoIsfVisibility.FULL_SETTINGS,
         unitType = UnitType.PERCENT,
+        sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
+    ),
+    /** Easy tuning slider "Rise", from -4 (milder) to +4 (harder). Used only while [BooleanKey.ApsAutoIsfEasyMode] is on. */
+    ApsAutoIsfEasyRise(
+        key = "autoISF_easy_rise",
+        defaultValue = 0,
+        min = -4,
+        max = 4,
+        title = KeysStrings.pref_title_autoisf_easy_rise,
+        summary = KeysStrings.pref_summary_autoisf_easy_rise,
+        defaultedBySM = true,
+        dependency = BooleanKey.ApsAutoIsfEasyMode,
+        sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
+    ),
+    /** Easy tuning slider "Plateau", from -4 (milder) to +4 (harder). Used only while [BooleanKey.ApsAutoIsfEasyMode] is on. */
+    ApsAutoIsfEasyPlateau(
+        key = "autoISF_easy_plateau",
+        defaultValue = 0,
+        min = -4,
+        max = 4,
+        title = KeysStrings.pref_title_autoisf_easy_plateau,
+        summary = KeysStrings.pref_summary_autoisf_easy_plateau,
+        defaultedBySM = true,
+        dependency = BooleanKey.ApsAutoIsfEasyMode,
+        sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
+    ),
+    /**
+     * The short form of the step rules: how many steps start the sport guard. 0 = low, 1 = medium,
+     * 2 = high sensitivity. The step limits of each are in `StepLevels` of the APS plugin; medium has
+     * the defaults of the five limits below. Used only in the short form, see [AutoIsfStepsMode].
+     */
+    ApsAutoIsfStepsLevel(
+        key = "autoISF_steps_level",
+        defaultValue = 1,
+        min = 0,
+        max = 2,
+        title = KeysStrings.pref_title_autoisf_steps_level,
+        summary = KeysStrings.pref_summary_autoisf_steps_level,
+        preferenceType = PreferenceType.LIST,
+        entriesRefs = mapOf(
+            0 to KeysStrings.autoisf_steps_level_low,
+            1 to KeysStrings.autoisf_steps_level_medium,
+            2 to KeysStrings.autoisf_steps_level_high
+        ),
+        defaultedBySM = true,
+        dependency = BooleanKey.ApsAutoIsfStepsProtection,
+        visibility = AutoIsfVisibility.STEPS_SHORT,
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
     ),
     /** Steps in 60 minutes that start the mild level of [BooleanKey.ApsAutoIsfStepsSportGuard]. */
@@ -478,6 +430,7 @@ enum class IntKey(
         summary = KeysStrings.pref_summary_autoisf_steps_mild_steps_60,
         defaultedBySM = true,
         dependency = BooleanKey.ApsAutoIsfStepsSportGuard,
+        visibility = AutoIsfVisibility.STEPS_BY_HAND,
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
     ),
     /** Steps in 30 minutes that start the guard level of [BooleanKey.ApsAutoIsfStepsSportGuard]. */
@@ -490,6 +443,7 @@ enum class IntKey(
         summary = KeysStrings.pref_summary_autoisf_steps_guard_steps_30,
         defaultedBySM = true,
         dependency = BooleanKey.ApsAutoIsfStepsSportGuard,
+        visibility = AutoIsfVisibility.STEPS_BY_HAND,
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
     ),
     /** Steps in 60 minutes that start the guard level of [BooleanKey.ApsAutoIsfStepsSportGuard]. */
@@ -502,6 +456,7 @@ enum class IntKey(
         summary = KeysStrings.pref_summary_autoisf_steps_guard_steps_60,
         defaultedBySM = true,
         dependency = BooleanKey.ApsAutoIsfStepsSportGuard,
+        visibility = AutoIsfVisibility.STEPS_BY_HAND,
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
     ),
     /** Steps in 60 minutes that start the long level of [BooleanKey.ApsAutoIsfStepsSportGuard]. */
@@ -514,6 +469,7 @@ enum class IntKey(
         summary = KeysStrings.pref_summary_autoisf_steps_long_steps_60,
         defaultedBySM = true,
         dependency = BooleanKey.ApsAutoIsfStepsSportGuard,
+        visibility = AutoIsfVisibility.STEPS_BY_HAND,
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
     ),
     /** Steps in 180 minutes that start the long level of [BooleanKey.ApsAutoIsfStepsSportGuard]. */
@@ -526,6 +482,7 @@ enum class IntKey(
         summary = KeysStrings.pref_summary_autoisf_steps_long_steps_180,
         defaultedBySM = true,
         dependency = BooleanKey.ApsAutoIsfStepsSportGuard,
+        visibility = AutoIsfVisibility.STEPS_BY_HAND,
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
     ),
     /** Steps within one hour that count as "awake" for [BooleanKey.ApsAutoIsfStepsWakeGate]. */
