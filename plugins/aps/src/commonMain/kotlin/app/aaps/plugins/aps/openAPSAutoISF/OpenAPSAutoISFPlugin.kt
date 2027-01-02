@@ -65,6 +65,7 @@ import app.aaps.plugins.aps.keys.ApsIntentKey
 import app.aaps.plugins.aps.openAPSAutoISF.logAnalysis.AutoIsfLogAnalysis
 import app.aaps.plugins.aps.openAPSAutoISF.mealButtons.MealButtons
 import app.aaps.plugins.aps.openAPSAutoISF.mealButtons.PreferencesMealButtonStore
+import app.aaps.plugins.aps.openAPSAutoISF.mealButtons.UserEntryInsulinDialogBoluses
 import app.aaps.plugins.aps.openAPSAutoISF.steps.AutoIsfSteps
 import app.aaps.plugins.aps.openAPSAutoISF.steps.PhoneStepCounter
 import dev.zacsweers.metro.AppScope
@@ -155,8 +156,11 @@ open class OpenAPSAutoISFPlugin(
     private var consoleError = mutableListOf<String>()
     private var consoleLog = mutableListOf<String>()
     val autoIsfVersion = "3.0.1"
-    /** QuickWizard buttons that also set the two steps of easy tuning for a time, see [MealButtons]. */
-    internal val mealButtons = MealButtons(PreferencesMealButtonStore(preferences) { dateUtil.now() })
+    /**
+     * QuickWizard buttons, and the Insulin dialog, that also set the two steps of easy tuning for a
+     * time, see [MealButtons].
+     */
+    internal val mealButtons = MealButtons(PreferencesMealButtonStore(preferences) { dateUtil.now() }, UserEntryInsulinDialogBoluses(persistenceLayer))
     /** The 15 AutoISF and SMB delivery numbers: the settings, or the easy tuning table, see [AutoIsfValues]. */
     private val autoIsfValues = AutoIsfValues(preferences, mealButtons)
     val autoIsfWeights; get() = autoIsfValues.weightsOn
@@ -285,9 +289,11 @@ open class OpenAPSAutoISFPlugin(
 
         // End of check, start gathering data
 
-        // A use time of a meal button that is ahead of the clock must never count, see MealButtons.dropFutureUse.
+        // A bolus from the Insulin dialog is in the database, so read it before the values of this run, see
+        // MealButtons.refresh. A use time that is ahead of the clock must never count, see MealButtons.dropFutureUse.
         // A store that fails must not stop the loop.
         try {
+            if (!mealButtons.refresh()) aapsLogger.error(LTag.APS, "AutoISF meal buttons: read of the boluses of the Insulin dialog failed")
             mealButtons.dropFutureUse()
         } catch (e: CancellationException) {
             throw e

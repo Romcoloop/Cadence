@@ -1,5 +1,6 @@
 package app.aaps.plugins.aps.openAPSAutoISF.logAnalysis
 
+import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.interfaces.profile.ProfileUtil
@@ -10,7 +11,9 @@ import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.plugins.aps.openAPSAutoISF.AutoIsfEasy
 import app.aaps.plugins.aps.openAPSAutoISF.AutoIsfValues
 import app.aaps.plugins.aps.openAPSAutoISF.mealButtons.MealButtons
+import app.aaps.plugins.aps.openAPSAutoISF.mealButtons.MealHold
 import app.aaps.plugins.aps.openAPSAutoISF.mealButtons.PreferencesMealButtonStore
+import app.aaps.plugins.aps.openAPSAutoISF.mealButtons.UserEntryInsulinDialogBoluses
 import dev.zacsweers.metro.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -51,10 +54,10 @@ data class AutoIsfLogAnalysisResult(
     /** With easy tuning on: the sliders the analysis would move by one step. Empty with it off. */
     val easySteps: List<AutoIsfEasyStep> = emptyList(),
     /**
-     * The name of the meal button in force now, or null. While a meal button is in force the loop
-     * does not use the steps of the sliders, so the analysis suggests no step.
+     * The meal button in force now, or null. While a meal button is in force the loop does not
+     * use the steps of the sliders, so the analysis suggests no step.
      */
-    val mealButton: String? = null
+    val mealButton: MealHold? = null
 )
 
 /** Result of [AutoIsfLogAnalysis.apply]. */
@@ -87,11 +90,16 @@ class AutoIsfLogAnalysis(
     /** For the screen: BG in the units the user chose. */
     val profileUtil: ProfileUtil,
     /** For the screen: numbers in the user's locale. */
-    val decimalFormatter: DecimalFormatter
+    val decimalFormatter: DecimalFormatter,
+    /** For the meal buttons: a bolus from the Insulin dialog is in the database. */
+    persistenceLayer: PersistenceLayer
 ) {
 
+    /** The loop has its own object of this class. The two read the same preferences and the same database. */
+    private val mealButtons = MealButtons(PreferencesMealButtonStore(preferences) { dateUtil.now() }, UserEntryInsulinDialogBoluses(persistenceLayer))
+
     /** The numbers the loop uses: the settings, or the easy tuning table with the steps in force. */
-    private val settings = AutoIsfValues(preferences, MealButtons(PreferencesMealButtonStore(preferences) { dateUtil.now() }))
+    private val settings = AutoIsfValues(preferences, mealButtons)
 
     /** False where there are no log files to read. Then the card must not be shown. */
     val available: Boolean get() = source.available
@@ -102,6 +110,9 @@ class AutoIsfLogAnalysis(
         val since = now - (hours * 60 + LOG_MARGIN_MINUTES) * MINUTE_MILLIS
         val parser = AutoIsfLogParser()
         val files = source.readLines(since) { parser.accept(it) }
+        // The steps in force can come from a bolus of the Insulin dialog, see MealButtons.refresh. When the
+        // read fails, the analysis uses the time of the last good read.
+        mealButtons.refresh()
         val result = withContext(Dispatchers.Default) { recent(now, since, hours, parser.runs, files) }
         aapsLogger.debug(
             LTag.APS,
@@ -124,7 +135,7 @@ class AutoIsfLogAnalysis(
         val full = analyzer.analyze(inTime, from, current, MIN_HOURS_RECENT)
         val canSuggest = !valuesChanged && recent.used
         val report = if (easy || !canSuggest) full.copy(suggestions = emptyList()) else full
-        val mealButton = settings.mealHold?.name
+        val mealButton = settings.mealHold
         val easySteps =
             if (easy && canSuggest && mealButton == null) AutoIsfEasyAdvice.steps(full.suggestions, settings.sliderRiseStep, settings.sliderPlateauStep)
             else emptyList()

@@ -2,18 +2,21 @@ package app.aaps.plugins.aps.openAPSAutoISF.mealButtons
 
 import app.aaps.plugins.aps.openAPSAutoISF.AutoIsfEasy
 import kotlinx.coroutines.flow.Flow
+import kotlin.concurrent.Volatile
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
- * One QuickWizard button of AAPS, with the fields the meal buttons need.
+ * One QuickWizard button of AAPS, or the Insulin dialog of AAPS, with the fields the meal buttons
+ * need.
  *
- * A meal button is a QuickWizard button that also sets the two steps of easy tuning for a time.
- * The user gives the bolus with the button. AAPS stores the time of the last use of each button.
- * The code here only reads that time. It calculates no dose and gives no dose.
+ * A meal button is a way to give a bolus that also sets the two steps of easy tuning for a time.
+ * The user gives the bolus with AAPS. AAPS stores the time of that use. The code here only reads
+ * that time. It calculates no dose and gives no dose.
  */
 data class MealEntry(
     /** The id AAPS gave the button. A new name does not change it. */
     val guid: String,
-    /** The text on the button. */
+    /** The text on the button. Empty for the Insulin dialog: the screen has the name of that. */
     val name: String,
     /** The kind of button: 0 wizard, 1 insulin, 2 carbs (`QuickWizardMode` of AAPS). */
     val mode: Int,
@@ -22,10 +25,15 @@ data class MealEntry(
     /** The carbs of a wizard button or a carbs button, in g. */
     val carbs: Int,
     /** The time of the last use, or 0 when there was no use. */
-    val lastUsed: Long
+    val lastUsed: Long,
+    /**
+     * True for the Insulin dialog of AAPS. The user types the dose there, so this entry has no
+     * dose of its own.
+     */
+    val insulinDialog: Boolean = false
 )
 
-/** The steps of easy tuning that one QuickWizard button sets. With [on] false it sets no steps. */
+/** The steps of easy tuning that one meal button sets. With [on] false it sets no steps. */
 data class MealSteps(val on: Boolean, val rise: Int, val plateau: Int)
 
 /** The settings of the meal buttons. */
@@ -47,7 +55,9 @@ data class MealHold(
     /** The time of the use. */
     val since: Long,
     /** The time from which the sliders apply again. */
-    val until: Long
+    val until: Long,
+    /** True when the use was a bolus from the Insulin dialog. Then [name] is empty. */
+    val insulinDialog: Boolean = false
 )
 
 /** Says which meal button is in force. The rules keep no state. */
@@ -58,7 +68,7 @@ object MealButtonRules {
     const val DEFAULT_MINUTES = 120
     const val STEP_MINUTES = 30
 
-    private const val MINUTE_MILLIS = 60_000L
+    const val MINUTE_MILLIS = 60_000L
 
     /**
      * A use time that is at most this far ahead of the clock still counts.
@@ -94,7 +104,8 @@ object MealButtonRules {
             rise = steps.rise.coerceIn(AutoIsfEasy.MIN_STEP, AutoIsfEasy.MAX_STEP),
             plateau = steps.plateau.coerceIn(AutoIsfEasy.MIN_STEP, AutoIsfEasy.MAX_STEP),
             since = used.lastUsed,
-            until = used.lastUsed + length
+            until = used.lastUsed + length,
+            insulinDialog = used.insulinDialog
         )
     }
 
@@ -192,23 +203,77 @@ interface MealButtonStore {
 }
 
 /**
+ * The boluses that the user gave with the Insulin dialog of AAPS. A test gives a fake.
+ *
+ * In the Insulin dialog the user types the dose, so one line of the meal buttons can serve every
+ * dose. AAPS gives the bolus. The code here only asks when the last one was.
+ */
+fun interface InsulinDialogBoluses {
+
+    /**
+     * The time of the latest bolus that the user confirmed in the Insulin dialog at [from] or
+     * later. Null when there is none. The function throws when it cannot read.
+     */
+    suspend fun latest(from: Long): Long?
+}
+
+/**
  * The meal buttons: their settings, and the button that is in force.
  *
  * The loop asks for [hold] at each run, through `AutoIsfValues`. The card on the AutoISF screen
- * reads and writes the settings. This class keeps nothing in memory, so a restart of the app
- * changes no answer.
+ * reads and writes the settings.
+ *
+ * The class keeps one thing in memory: the time of the latest bolus from the Insulin dialog, see
+ * [refresh]. A restart of the app loses that time until the next [refresh]. The loop calls
+ * [refresh] at the start of each run, so a restart changes no answer of the loop.
  */
-class MealButtons(private val store: MealButtonStore) {
+class MealButtons(
+    private val store: MealButtonStore,
+    /** Null where the Insulin dialog is not a meal button. */
+    private val insulinDialog: InsulinDialogBoluses? = null
+) {
 
-    fun entries(): List<MealEntry> = store.entries()
+    /** The time of the latest bolus from the Insulin dialog at the last [refresh], or 0. */
+    @Volatile private var insulinDialogUse = 0L
+
+    /** The Insulin dialog, when it is a meal button here, and then the QuickWizard buttons. */
+    fun entries(): List<MealEntry> =
+        if (insulinDialog == null) store.entries()
+        else listOf(
+            MealEntry(guid = INSULIN_DIALOG_ID, name = "", mode = MODE_INSULIN, insulin = 0.0, carbs = 0, lastUsed = insulinDialogUse, insulinDialog = true)
+        ) + store.entries()
 
     fun settings(): MealButtonSettings = MealButtonCodec.decode(store.read())
 
     /** The meal button in force now, or null. */
-    fun hold(): MealHold? = MealButtonRules.hold(store.entries(), settings(), store.now())
+    fun hold(): MealHold? = MealButtonRules.hold(entries(), settings(), store.now())
 
-    /** See [MealButtonStore.changes]. */
+    /** See [MealButtonStore.changes]. A bolus from the Insulin dialog does not emit, see [refresh]. */
     fun changes(): Flow<Unit> = store.changes()
+
+    /**
+     * Reads the time of the latest bolus from the Insulin dialog of AAPS.
+     *
+     * AAPS keeps the use time of a QuickWizard button in the preferences, so [hold] can read it at
+     * any time. The boluses of the Insulin dialog are in the database, and only a suspend function
+     * can read the database. So the loop and the cards call this function first. Then [hold] uses
+     * the time that this function found.
+     *
+     * @return false when the read failed. Then the time of the last good read stays.
+     */
+    suspend fun refresh(): Boolean {
+        val source = insulinDialog ?: return true
+        // An older bolus cannot be in force: the longest time of a meal button is MAX_MINUTES.
+        val from = store.now() - MealButtonRules.MAX_MINUTES * MealButtonRules.MINUTE_MILLIS
+        return try {
+            insulinDialogUse = source.latest(from) ?: 0L
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
+    }
 
     /**
      * Ends the meal button in force. The sliders apply again from the next loop run. The function
@@ -217,7 +282,7 @@ class MealButtons(private val store: MealButtonStore) {
     fun endNow() {
         val settings = settings()
         val now = store.now()
-        val hold = MealButtonRules.hold(store.entries(), settings, now) ?: return
+        val hold = MealButtonRules.hold(entries(), settings, now) ?: return
         // The use time can be a little ahead of the clock, see MealButtonRules.FUTURE_MARGIN_MILLIS.
         write(settings, settings.copy(ignoreBefore = maxOf(now, hold.since)))
     }
@@ -232,7 +297,7 @@ class MealButtons(private val store: MealButtonStore) {
      */
     fun dropFutureUse() {
         val settings = settings()
-        val future = MealButtonRules.futureUse(store.entries(), settings, store.now()) ?: return
+        val future = MealButtonRules.futureUse(entries(), settings, store.now()) ?: return
         write(settings, settings.copy(ignoreBefore = future))
     }
 
@@ -254,5 +319,17 @@ class MealButtons(private val store: MealButtonStore) {
 
     private fun write(old: MealButtonSettings, new: MealButtonSettings) {
         if (new != old) store.write(MealButtonCodec.encode(new))
+    }
+
+    companion object {
+
+        /**
+         * The id of the Insulin dialog in the settings, where a QuickWizard button has the id that
+         * AAPS gave it. AAPS makes ids of another form, so the two cannot be the same.
+         */
+        const val INSULIN_DIALOG_ID = "insulin-dialog"
+
+        /** The kind "insulin" of a QuickWizard button, see [MealEntry.mode]. */
+        private const val MODE_INSULIN = 1
     }
 }

@@ -31,9 +31,10 @@ import app.aaps.plugins.aps.openAPSAutoISF.logAnalysis.AutoIsfEasySlider
 /**
  * The "Meal buttons" card on the AutoISF plugin screen.
  *
- * It shows each QuickWizard button of AAPS with a switch. A button that is switched on has two
- * sliders: the steps of "Rise" and "Plateau" that the loop uses after a use of that button. One
- * number for all buttons says how long the steps stay in force.
+ * It shows the Insulin dialog and each QuickWizard button of AAPS with a switch. A line that is
+ * switched on has two sliders for the steps of "Rise" and "Plateau". The loop uses these steps
+ * after a bolus that the user gives that way. One number for all lines says how long the steps
+ * stay in force.
  *
  * The card is closed at first. The user sets it one time and then only uses the buttons.
  */
@@ -70,18 +71,19 @@ fun MealButtonsCard(
                     )
                 }
                 MinutesRow(minutes = state.minutes, onMinutes = onMinutes)
-                if (state.rows.isEmpty()) {
-                    Text(
-                        text = stringResource(ApsStrings.autoisf_meal_none),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
                 state.rows.forEach { row ->
                     key(row.guid) {
                         HorizontalDivider()
                         MealButtonItem(row = row, onSwitch = onSwitch, onStep = onStep)
                     }
+                }
+                if (state.rows.none { !it.insulinDialog }) {
+                    HorizontalDivider()
+                    Text(
+                        text = stringResource(ApsStrings.autoisf_meal_none),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
                 }
             }
         }
@@ -120,23 +122,28 @@ private fun MinutesRow(minutes: Int, onMinutes: (Int) -> Unit) {
     }
 }
 
-/** One QuickWizard button: its name with its insulin or carbs, the switch, and the two sliders. */
+/**
+ * One line: the switch and the two sliders. A QuickWizard button shows its name with its insulin
+ * or carbs. The Insulin dialog shows its name and a note, because the user types the dose there.
+ */
 @Composable
 private fun MealButtonItem(
     row: MealButtonRow,
     onSwitch: (String, Boolean) -> Unit,
     onStep: (String, AutoIsfEasySlider, Int) -> Unit
 ) {
-    val amount = when (QuickWizardMode.fromValue(row.mode)) {
-        QuickWizardMode.INSULIN -> stringResource(InterfacesStrings.format_insulin_units, row.insulin)
-        QuickWizardMode.CARBS,
-        QuickWizardMode.WIZARD  -> stringResource(InterfacesStrings.format_carbs, row.carbs)
-    }
     LabeledSwitch(
-        label = stringResource(ApsStrings.autoisf_meal_button_label, row.name, amount),
+        label = if (row.insulinDialog) stringResource(ApsStrings.autoisf_meal_insulin_dialog) else quickWizardLabel(row),
         checked = row.on,
         onCheckedChange = { onSwitch(row.guid, it) }
     )
+    if (row.insulinDialog) {
+        Text(
+            text = stringResource(ApsStrings.autoisf_meal_insulin_dialog_info),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
     if (row.on) {
         EasySliderRow(
             label = stringResource(ApsStrings.autoisf_easy_rise),
@@ -153,4 +160,15 @@ private fun MealButtonItem(
             onChange = { onStep(row.guid, AutoIsfEasySlider.Plateau, it) }
         )
     }
+}
+
+/** The name of a QuickWizard button with its insulin or its carbs, for example "Lunch (3.00 U)". */
+@Composable
+private fun quickWizardLabel(row: MealButtonRow): String {
+    val amount = when (QuickWizardMode.fromValue(row.mode)) {
+        QuickWizardMode.INSULIN -> stringResource(InterfacesStrings.format_insulin_units, row.insulin)
+        QuickWizardMode.CARBS,
+        QuickWizardMode.WIZARD  -> stringResource(InterfacesStrings.format_carbs, row.carbs)
+    }
+    return stringResource(ApsStrings.autoisf_meal_button_label, row.name, amount)
 }

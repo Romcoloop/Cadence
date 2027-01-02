@@ -48,7 +48,13 @@ fun EasyTuningCard(
     val meal = state.meal
     val title = when {
         !state.on    -> stringResource(ApsStrings.autoisf_easy_title_off)
-        meal != null -> stringResource(ApsStrings.autoisf_easy_title_meal, meal.name, AutoIsfEasy.stepText(meal.rise), AutoIsfEasy.stepText(meal.plateau))
+        meal != null -> stringResource(
+            ApsStrings.autoisf_easy_title_meal,
+            // The Insulin dialog has no name of its own in the data. The screen gives it one.
+            if (meal.insulinDialog) stringResource(ApsStrings.autoisf_meal_insulin_dialog) else meal.name,
+            AutoIsfEasy.stepText(meal.rise),
+            AutoIsfEasy.stepText(meal.plateau)
+        )
         else         -> stringResource(ApsStrings.autoisf_easy_title_steps, AutoIsfEasy.stepText(state.rise), AutoIsfEasy.stepText(state.plateau))
     }
 

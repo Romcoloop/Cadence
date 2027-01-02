@@ -4,6 +4,7 @@ import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.IntKey
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.plugins.aps.openAPSAutoISF.logAnalysis.AutoIsfEasySlider
+import app.aaps.plugins.aps.openAPSAutoISF.mealButtons.InsulinDialogBoluses
 import app.aaps.plugins.aps.openAPSAutoISF.mealButtons.MealButtonCodec
 import app.aaps.plugins.aps.openAPSAutoISF.mealButtons.MealButtonSettings
 import app.aaps.plugins.aps.openAPSAutoISF.mealButtons.MealButtonStore
@@ -17,6 +18,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.verify
@@ -172,6 +174,59 @@ internal class EasyTuningTest {
             // The view model reads the state again from time to time. Stop that with the test.
             scope.cancel()
         }
+    }
+
+    /** The QuickWizard button of the store was used long ago. The Insulin dialog has the steps +3 and +1. */
+    private fun mealButtonsWithInsulinDialog(bolusMinutesAgo: Long): MealButtons {
+        val mealButtons = MealButtons(FakeMealStore(used = NOW - 600 * 60_000L), InsulinDialogBoluses { NOW - bolusMinutesAgo * 60_000L })
+        mealButtons.setSteps(MealButtons.INSULIN_DIALOG_ID, MealSteps(on = true, rise = 3, plateau = 1))
+        return mealButtons
+    }
+
+    @Test
+    fun `a bolus from the Insulin dialog shows after a refresh`() = runTest {
+        whenever(preferences.get(BooleanKey.ApsAutoIsfEasyMode)).thenReturn(true)
+        val withDialog = EasyTuning(preferences, mealButtonsWithInsulinDialog(bolusMinutesAgo = 10))
+        // The bolus is in the database. Before the read the card does not know it.
+        assertThat(withDialog.read().meal).isNull()
+
+        withDialog.refresh()
+
+        val meal = withDialog.read().meal
+        assertThat(meal?.insulinDialog).isTrue()
+        assertThat(meal?.name).isEmpty()
+        assertThat(meal?.rise).isEqualTo(3)
+        assertThat(meal?.plateau).isEqualTo(1)
+        assertThat(meal?.until).isEqualTo(NOW + 110 * 60_000L)
+    }
+
+    @Test
+    fun `the view model shows a bolus from the Insulin dialog when the card opens`() {
+        whenever(preferences.get(BooleanKey.ApsAutoIsfEasyMode)).thenReturn(true)
+        whenever(preferences.observe(BooleanKey.ApsAutoIsfEasyMode)).thenReturn(MutableStateFlow(true))
+        whenever(preferences.observe(IntKey.ApsAutoIsfEasyRise)).thenReturn(MutableStateFlow(0))
+        whenever(preferences.observe(IntKey.ApsAutoIsfEasyPlateau)).thenReturn(MutableStateFlow(0))
+        val scope = CoroutineScope(Dispatchers.Unconfined)
+        try {
+            val viewModel = EasyTuningViewModel(EasyTuning(preferences, mealButtonsWithInsulinDialog(bolusMinutesAgo = 10)), scope)
+
+            assertThat(viewModel.uiState.value.meal?.insulinDialog).isTrue()
+
+            viewModel.onEndMeal()
+            assertThat(viewModel.uiState.value.meal).isNull()
+        } finally {
+            // The view model reads the state again from time to time. Stop that with the test.
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `refresh does nothing where there are no meal buttons`() = runTest {
+        whenever(preferences.get(BooleanKey.ApsAutoIsfEasyMode)).thenReturn(true)
+
+        easyTuning.refresh()
+
+        assertThat(easyTuning.read().meal).isNull()
     }
 
     private companion object {

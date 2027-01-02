@@ -3,10 +3,13 @@ package app.aaps.plugins.aps.openAPSAutoISF.mealButtons
 import app.aaps.plugins.aps.openAPSAutoISF.AutoIsfEasy
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** The rules, the stored text and the class of the meal buttons, with a fake store. */
 class MealButtonsTest {
@@ -360,6 +363,196 @@ class MealButtonsTest {
 
         mealButtons.setSteps("a", MealSteps(on = false, rise = 1, plateau = -1))
         assertNull(mealButtons.hold())
+    }
+
+    // ---------- the Insulin dialog ----------
+
+    /** Answers with [time], counts the calls and keeps the last "from". With [fails] it throws. */
+    private class FakeInsulinDialog(var time: Long? = null, var fails: Boolean = false) : InsulinDialogBoluses {
+
+        var calls = 0
+        var lastFrom = 0L
+
+        override suspend fun latest(from: Long): Long? {
+            calls++
+            lastFrom = from
+            if (fails) throw IllegalStateException("no database")
+            return time
+        }
+    }
+
+    /** The text of the settings with the Insulin dialog switched on, and with [others]. */
+    private fun insulinDialogOn(rise: Int, plateau: Int, vararg others: Pair<String, MealSteps>) =
+        MealButtonCodec.encode(settings(MealButtons.INSULIN_DIALOG_ID to on(rise, plateau), *others))
+
+    @Test
+    fun withoutTheInsulinDialogTheListHasOnlyTheQuickWizardButtons() {
+        val mealButtons = MealButtons(FakeStore(list = listOf(entry("a", 0L))))
+
+        assertEquals(listOf("a"), mealButtons.entries().map { it.guid })
+    }
+
+    @Test
+    fun theInsulinDialogIsTheFirstLineAlsoWithNoQuickWizardButton() {
+        val alone = MealButtons(FakeStore(), FakeInsulinDialog())
+        val withButton = MealButtons(FakeStore(list = listOf(entry("a", 0L))), FakeInsulinDialog())
+
+        assertEquals(listOf(MealButtons.INSULIN_DIALOG_ID), alone.entries().map { it.guid })
+        assertEquals(listOf(MealButtons.INSULIN_DIALOG_ID, "a"), withButton.entries().map { it.guid })
+        assertEquals(listOf(true, false), withButton.entries().map { it.insulinDialog })
+        assertEquals(0L, alone.entries().first().lastUsed)
+    }
+
+    @Test
+    fun aBolusFromTheInsulinDialogIsInForceAfterARefresh() = runTest {
+        val used = NOW - 10 * MINUTE
+        val mealButtons = MealButtons(FakeStore(text = insulinDialogOn(3, 1)), FakeInsulinDialog(time = used))
+
+        // The time of the bolus is in the database. Before the read the class does not know it.
+        assertNull(mealButtons.hold())
+
+        assertTrue(mealButtons.refresh())
+
+        assertEquals(
+            MealHold(guid = MealButtons.INSULIN_DIALOG_ID, name = "", rise = 3, plateau = 1, since = used, until = used + 120 * MINUTE, insulinDialog = true),
+            mealButtons.hold()
+        )
+    }
+
+    @Test
+    fun theInsulinDialogThatIsSwitchedOffSetsNoSteps() = runTest {
+        val off = MealButtonCodec.encode(settings(MealButtons.INSULIN_DIALOG_ID to MealSteps(on = false, rise = 3, plateau = 1)))
+        val switchedOff = MealButtons(FakeStore(text = off), FakeInsulinDialog(time = NOW - 10 * MINUTE))
+        val neverSet = MealButtons(FakeStore(), FakeInsulinDialog(time = NOW - 10 * MINUTE))
+
+        switchedOff.refresh()
+        neverSet.refresh()
+
+        assertNull(switchedOff.hold())
+        assertNull(neverSet.hold())
+    }
+
+    @Test
+    fun aBolusFromTheInsulinDialogEndsWithTheSetTime() = runTest {
+        val store = FakeStore(text = insulinDialogOn(3, 1))
+        val mealButtons = MealButtons(store, FakeInsulinDialog(time = NOW - 120 * MINUTE))
+        mealButtons.refresh()
+
+        store.time = NOW - 1
+        assertNotNull(mealButtons.hold())
+        store.time = NOW
+        assertNull(mealButtons.hold())
+    }
+
+    @Test
+    fun theLatestUseCountsBetweenTheInsulinDialogAndAQuickWizardButton() = runTest {
+        val store = FakeStore(list = listOf(entry("a", NOW - 30 * MINUTE)), text = insulinDialogOn(3, 1, "a" to on(4, 2)))
+        val mealButtons = MealButtons(store, FakeInsulinDialog(time = NOW - 10 * MINUTE))
+        mealButtons.refresh()
+
+        // The bolus from the dialog is the later one.
+        assertEquals(MealButtons.INSULIN_DIALOG_ID, mealButtons.hold()?.guid)
+        assertEquals(3, mealButtons.hold()?.rise)
+
+        // Then the user uses the QuickWizard button.
+        store.list = listOf(entry("a", NOW - 5 * MINUTE))
+        assertEquals("a", mealButtons.hold()?.guid)
+        assertEquals(4, mealButtons.hold()?.rise)
+    }
+
+    @Test
+    fun endNowEndsABolusFromTheInsulinDialogAndALaterBolusCountsAgain() = runTest {
+        val store = FakeStore(text = insulinDialogOn(3, 1))
+        val dialog = FakeInsulinDialog(time = NOW - 10 * MINUTE)
+        val mealButtons = MealButtons(store, dialog)
+        mealButtons.refresh()
+
+        mealButtons.endNow()
+        assertNull(mealButtons.hold())
+        // The same bolus stays ended after the next read.
+        mealButtons.refresh()
+        assertNull(mealButtons.hold())
+
+        store.time = NOW + 20 * MINUTE
+        dialog.time = NOW + 15 * MINUTE
+        mealButtons.refresh()
+        assertEquals(NOW + 15 * MINUTE, mealButtons.hold()?.since)
+    }
+
+    @Test
+    fun refreshAsksOnlyForTheTimeThatCanStillCount() = runTest {
+        val dialog = FakeInsulinDialog()
+        val mealButtons = MealButtons(FakeStore(), dialog)
+
+        mealButtons.refresh()
+
+        assertEquals(1, dialog.calls)
+        assertEquals(NOW - MealButtonRules.MAX_MINUTES * MINUTE, dialog.lastFrom)
+    }
+
+    @Test
+    fun whenNoBolusIsLeftInTheTimeTheOldOneIsForgotten() = runTest {
+        val dialog = FakeInsulinDialog(time = NOW - 10 * MINUTE)
+        val mealButtons = MealButtons(FakeStore(text = insulinDialogOn(3, 1)), dialog)
+        mealButtons.refresh()
+        assertNotNull(mealButtons.hold())
+
+        // The database has no such bolus any more.
+        dialog.time = null
+        assertTrue(mealButtons.refresh())
+
+        assertNull(mealButtons.hold())
+        assertEquals(0L, mealButtons.entries().first().lastUsed)
+    }
+
+    @Test
+    fun aReadThatFailsKeepsTheLastKnownBolusAndSaysSo() = runTest {
+        val dialog = FakeInsulinDialog(time = NOW - 10 * MINUTE)
+        val mealButtons = MealButtons(FakeStore(text = insulinDialogOn(3, 1)), dialog)
+        mealButtons.refresh()
+
+        dialog.fails = true
+        assertFalse(mealButtons.refresh())
+
+        assertEquals(NOW - 10 * MINUTE, mealButtons.hold()?.since)
+    }
+
+    @Test
+    fun aReadThatFailsAtTheStartLeavesNoButtonInForce() = runTest {
+        val mealButtons = MealButtons(FakeStore(text = insulinDialogOn(3, 1)), FakeInsulinDialog(time = NOW - 10 * MINUTE, fails = true))
+
+        assertFalse(mealButtons.refresh())
+
+        assertNull(mealButtons.hold())
+    }
+
+    @Test
+    fun refreshWithoutTheInsulinDialogDoesNothing() = runTest {
+        assertTrue(MealButtons(FakeStore()).refresh())
+    }
+
+    @Test
+    fun dropFutureUseAlsoCoversABolusTimeAheadOfTheClock() = runTest {
+        val store = FakeStore(text = insulinDialogOn(3, 1))
+        val mealButtons = MealButtons(store, FakeInsulinDialog(time = NOW + 60 * MINUTE))
+        mealButtons.refresh()
+        assertNull(mealButtons.hold())
+
+        mealButtons.dropFutureUse()
+
+        // The clock gets to that time. The bolus must not come into force then.
+        store.time = NOW + 61 * MINUTE
+        assertNull(mealButtons.hold())
+    }
+
+    @Test
+    fun theStepsOfTheInsulinDialogAreStoredLikeTheStepsOfAButton() {
+        val store = FakeStore()
+
+        MealButtons(store, FakeInsulinDialog()).setSteps(MealButtons.INSULIN_DIALOG_ID, on(2, -1))
+
+        assertEquals(on(2, -1), MealButtonCodec.decode(store.text).steps[MealButtons.INSULIN_DIALOG_ID])
+        assertEquals(on(2, -1), MealButtons(store, FakeInsulinDialog()).settings().steps[MealButtons.INSULIN_DIALOG_ID])
     }
 
     private companion object {

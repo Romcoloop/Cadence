@@ -196,7 +196,11 @@ class AutoIsfLogAnalysisViewModel(
             report.settingsChangedAt?.let { add(rh.gs(ApsStrings.autoisf_log_settings_changed, dateUtil.dateAndTimeString(it))) }
             // A meal button in force: the loop does not use the sliders now, so no step is suggested.
             val mealButton = result.mealButton
-            if (mealButton != null) add(rh.gs(ApsStrings.autoisf_log_meal_button, mealButton))
+            if (mealButton != null) {
+                // The Insulin dialog has no name of its own in the data. The screen gives it one.
+                val name = if (mealButton.insulinDialog) rh.gs(ApsStrings.autoisf_meal_insulin_dialog) else mealButton.name
+                add(rh.gs(ApsStrings.autoisf_log_meal_button, name))
+            }
             if (recent.used && !result.valuesChanged) {
                 if (!report.enoughData)
                     add(rh.gs(ApsStrings.autoisf_log_not_enough_data, rh.gs(CoreUiStrings.format_hours, stats.hours), rh.gs(CoreUiStrings.format_hours, AutoIsfLogAnalysis.MIN_HOURS_RECENT)))

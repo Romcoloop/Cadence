@@ -45,10 +45,19 @@ class EasyTuning(
 ) {
 
     /**
-     * True when a meal button can end by the clock. Then the state can change with no change of a
-     * setting, and the card must read it again from time to time.
+     * True when a meal button can start or end with no change of a setting. It ends by the clock,
+     * and a bolus from the Insulin dialog starts it. Then the card must call [refresh] and read the
+     * state again from time to time.
      */
     val changesWithTime: Boolean get() = mealButtons != null
+
+    /**
+     * Reads what only the database has: a bolus from the Insulin dialog, see [MealButtons.refresh].
+     * The card calls it before [read]. The loop does its own read at the start of each run.
+     */
+    suspend fun refresh() {
+        mealButtons?.refresh()
+    }
 
     /**
      * The state as the loop sees it. In Simple mode of AAPS easy tuning is off whatever is stored, and
@@ -66,7 +75,8 @@ class EasyTuning(
 
     /**
      * Every change of the switch or of a slider, from here or from the settings screen. Also every
-     * change of the meal buttons: a use of a QuickWizard button, or a new setting of theirs.
+     * change of the meal buttons: a use of a QuickWizard button, or a new setting of theirs. A bolus
+     * from the Insulin dialog does not emit here, see [refresh].
      */
     fun changes(): Flow<EasyTuningState> {
         val sliders = combine(
@@ -108,11 +118,14 @@ class EasyTuningViewModel(
 
     init {
         scope.launch { easyTuning.changes().collect { _uiState.value = it } }
-        // A meal button ends by the clock. No setting changes then, so nothing above tells the card.
+        // A meal button ends by the clock, and a bolus from the Insulin dialog starts one. No setting
+        // changes then, so nothing above tells the card. The first read is at once: the user can come
+        // to the card directly after the bolus.
         if (easyTuning.changesWithTime) scope.launch {
             while (isActive) {
-                delay(REFRESH_MILLIS)
+                easyTuning.refresh()
                 _uiState.value = easyTuning.read()
+                delay(REFRESH_MILLIS)
             }
         }
     }

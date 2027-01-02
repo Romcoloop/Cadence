@@ -9,10 +9,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-/** One QuickWizard button on the card of the meal buttons. */
+/** One line on the card of the meal buttons: a QuickWizard button, or the Insulin dialog. */
 @Immutable
 data class MealButtonRow(
     val guid: String,
+    /** The text on the button. Empty for the Insulin dialog: the card has the name of that. */
     val name: String,
     /** The kind of button: 0 wizard, 1 insulin, 2 carbs (`QuickWizardMode` of AAPS). */
     val mode: Int,
@@ -21,7 +22,9 @@ data class MealButtonRow(
     /** The button sets steps. */
     val on: Boolean,
     val rise: Int,
-    val plateau: Int
+    val plateau: Int,
+    /** True for the Insulin dialog. The user types the dose there, so the line shows no dose. */
+    val insulinDialog: Boolean = false
 )
 
 /** What the card of the meal buttons shows. */
@@ -31,13 +34,13 @@ data class MealButtonsState(
     val easyOn: Boolean = false,
     /** The steps of a button stay in force for this long after its use. */
     val minutes: Int = MealButtonRules.DEFAULT_MINUTES,
-    /** All QuickWizard buttons of AAPS, in the order of AAPS. */
+    /** The Insulin dialog, and then all QuickWizard buttons of AAPS in the order of AAPS. */
     val rows: List<MealButtonRow> = emptyList()
 )
 
 /**
- * The card of the meal buttons on the AutoISF screen. It shows the QuickWizard buttons of AAPS, and
- * the two steps of easy tuning that each button sets.
+ * The card of the meal buttons on the AutoISF screen. It shows the Insulin dialog and the
+ * QuickWizard buttons of AAPS, and the two steps of easy tuning that each of them sets.
  */
 class MealButtonsViewModel(
     private val mealButtons: MealButtons,
@@ -92,7 +95,8 @@ class MealButtonsViewModel(
                     // A button that never had steps starts with the steps of the sliders. So the
                     // switch alone changes nothing in the loop.
                     rise = steps?.rise ?: easy.rise,
-                    plateau = steps?.plateau ?: easy.plateau
+                    plateau = steps?.plateau ?: easy.plateau,
+                    insulinDialog = entry.insulinDialog
                 )
             }
         )

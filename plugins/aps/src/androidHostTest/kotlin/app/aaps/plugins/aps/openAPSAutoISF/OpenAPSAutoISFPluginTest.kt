@@ -1,6 +1,9 @@
 package app.aaps.plugins.aps.openAPSAutoISF
 
 import app.aaps.core.data.aps.SMBDefaults
+import app.aaps.core.data.model.UE
+import app.aaps.core.data.ue.Action
+import app.aaps.core.data.ue.Sources
 import app.aaps.core.interfaces.aps.GlucoseStatusAutoIsf
 import app.aaps.core.interfaces.aps.OapsProfileAutoIsf
 import app.aaps.core.interfaces.bgQualityCheck.BgQualityCheck
@@ -17,14 +20,17 @@ import app.aaps.core.objects.wizard.QuickWizardEntryData
 import app.aaps.plugins.aps.openAPSAutoISF.logAnalysis.AutoIsfLogAnalysis
 import app.aaps.plugins.aps.openAPSAutoISF.mealButtons.MealButtonCodec
 import app.aaps.plugins.aps.openAPSAutoISF.mealButtons.MealButtonSettings
+import app.aaps.plugins.aps.openAPSAutoISF.mealButtons.MealButtons
 import app.aaps.plugins.aps.openAPSAutoISF.mealButtons.MealSteps
 import app.aaps.plugins.aps.openAPSAutoISF.steps.PhoneStepCounter
 import app.aaps.shared.tests.TestBaseWithProfile
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.buildJsonArray
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.Mock
+import org.mockito.kotlin.any
 import org.mockito.kotlin.whenever
 
 class OpenAPSAutoISFPluginTest : TestBaseWithProfile() {
@@ -208,6 +214,59 @@ class OpenAPSAutoISFPluginTest : TestBaseWithProfile() {
         whenever(preferences.get(StringNonKey.QuickWizard)).thenReturn(quickWizardUsed(minutesAgo = 10))
 
         assertThat(openAPSAutoISFPlugin.smbMaxRangeExtension).isEqualTo(2.0)
+    }
+
+    private fun insulinDialogWithSteps(rise: Int, plateau: Int): String =
+        MealButtonCodec.encode(MealButtonSettings(steps = mapOf(MealButtons.INSULIN_DIALOG_ID to MealSteps(on = true, rise = rise, plateau = plateau))))
+
+    private fun bolusEntry(minutesAgo: Long, source: Sources) =
+        UE(timestamp = now - minutesAgo * 60_000L, action = Action.BOLUS, source = source, note = "", values = emptyList())
+
+    @Test
+    fun `a bolus from the Insulin dialog gives its steps after the read of the database`() = runTest {
+        whenever(preferences.get(BooleanKey.ApsAutoIsfEasyMode)).thenReturn(true)
+        whenever(preferences.get(IntKey.ApsAutoIsfEasyRise)).thenReturn(0)
+        whenever(preferences.get(IntKey.ApsAutoIsfEasyPlateau)).thenReturn(0)
+        whenever(preferences.get(StringNonKey.ApsAutoIsfMealButtons)).thenReturn(insulinDialogWithSteps(rise = 4, plateau = 4))
+        whenever(persistenceLayer.getUserEntryFilteredDataFromTime(any())).thenReturn(
+            // The bolus from the QuickWizard button is the later one, but it is not from the Insulin dialog.
+            listOf(bolusEntry(minutesAgo = 5, source = Sources.QuickWizard), bolusEntry(minutesAgo = 10, source = Sources.InsulinDialog))
+        )
+
+        // The loop reads the database at the start of a run. Before that read the sliders apply.
+        assertThat(openAPSAutoISFPlugin.smbMaxRangeExtension).isEqualTo(3.0)
+
+        assertThat(openAPSAutoISFPlugin.mealButtons.refresh()).isTrue()
+
+        assertThat(openAPSAutoISFPlugin.smbMaxRangeExtension).isEqualTo(5.0)
+        // higher_ISFrange_weight is 0.8 at plateau +4, and the curve gives 0.7 at this point.
+        assertThat(openAPSAutoISFPlugin.interpolate(230.0)).isWithin(1e-9).of(0.56)
+    }
+
+    @Test
+    fun `a bolus from another place does not start the steps of the Insulin dialog`() = runTest {
+        whenever(preferences.get(BooleanKey.ApsAutoIsfEasyMode)).thenReturn(true)
+        whenever(preferences.get(IntKey.ApsAutoIsfEasyRise)).thenReturn(0)
+        whenever(preferences.get(StringNonKey.ApsAutoIsfMealButtons)).thenReturn(insulinDialogWithSteps(rise = 4, plateau = 4))
+        whenever(persistenceLayer.getUserEntryFilteredDataFromTime(any())).thenReturn(
+            listOf(bolusEntry(minutesAgo = 5, source = Sources.QuickWizard), bolusEntry(minutesAgo = 10, source = Sources.Wear))
+        )
+
+        assertThat(openAPSAutoISFPlugin.mealButtons.refresh()).isTrue()
+
+        assertThat(openAPSAutoISFPlugin.smbMaxRangeExtension).isEqualTo(3.0)
+    }
+
+    @Test
+    fun `a database that cannot be read leaves the sliders in force`() = runTest {
+        whenever(preferences.get(BooleanKey.ApsAutoIsfEasyMode)).thenReturn(true)
+        whenever(preferences.get(IntKey.ApsAutoIsfEasyRise)).thenReturn(0)
+        whenever(preferences.get(StringNonKey.ApsAutoIsfMealButtons)).thenReturn(insulinDialogWithSteps(rise = 4, plateau = 4))
+        whenever(persistenceLayer.getUserEntryFilteredDataFromTime(any())).thenThrow(IllegalStateException("no database"))
+
+        assertThat(openAPSAutoISFPlugin.mealButtons.refresh()).isFalse()
+
+        assertThat(openAPSAutoISFPlugin.smbMaxRangeExtension).isEqualTo(3.0)
     }
 
     @Test
